@@ -1,37 +1,50 @@
 # Blur my Shell Plus (`blur-my-shell-plus@shakerbr`)
 
-A unified GNOME Shell extension combining **Blur my Shell**, **Rounded Window Corners Native**, and **Compiz Windows Effect** so that **dynamic application blur**, **sharp rounded corners (including in Overview & maximized windows)**, and **wobbly windows** all work together seamlessly on **GNOME Shell 51 / Wayland** — without offscreen-FBO conflicts or warped/lagging blur.
+[![CI](https://github.com/shakerbr/blur-my-shell-plus/actions/workflows/ci.yml/badge.svg)](https://github.com/shakerbr/blur-my-shell-plus/actions/workflows/ci.yml)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![GNOME Shell](https://img.shields.io/badge/GNOME%20Shell-46--51-4A86CF.svg)](https://www.gnome.org/)
+
+A unified GNOME Shell extension combining **Blur my Shell**, **Rounded Window Corners Native**, and **Compiz Windows Effect** so that **dynamic application blur**, **sharp rounded corners (in Normal view, Overview, and maximized windows)**, and **wobbly windows** all work together seamlessly on **GNOME Shell / Wayland** — without offscreen-FBO conflicts, blank windows, or warped/lagging blur.
 
 ---
 
 ## Why This Exists
 
-Running these three extensions separately on GNOME Shell Wayland causes fundamental Clutter/Mutter rendering conflicts:
-1. **Rounded Window Corners Native + BMS Dynamic Blur:** RWCN attaches its offscreen rounding/sharpness effect to `Meta.WindowActor`, trapping BMS's `bms-application-blurred-widget` inside an empty offscreen FBO — killing dynamic blur in Normal view (with `Keep Windows Sharp` on) and in Overview.
-2. **Compiz Wobbly Windows + BMS Dynamic Blur:** `Clutter.DeformEffect` paints the window and its blur flat first, then bends the mesh — dragging the un-deformed backdrop along with the wobble so it mismatches the real background behind the window until the wobble settles.
+Running these extensions separately on GNOME Shell Wayland hits fundamental Clutter/Mutter rendering conflicts:
+
+1. **Rounded Window Corners Native + BMS Dynamic Blur:** RWCN attaches its offscreen rounding/sharpness effect to `Meta.WindowActor`, trapping BMS's `bms-application-blurred-widget` inside an empty offscreen FBO — breaking dynamic blur in Normal view (with `Keep Windows Sharp` on) and in Overview.
+2. **Compiz Wobbly Windows + BMS Dynamic Blur:** `Clutter.DeformEffect` paints the window and its blur flat first, then bends the mesh — dragging the flat backdrop along with the wobble so it mismatches the real background behind the window until the wobble settles.
 3. **Magic Lamp + BMS Dynamic Blur:** Minimize/unminimize stretches the rectangular blur actor along the magic lamp mesh.
 4. **Panel Gradient Proximity:** Upstream BMS only applies `.gradient-panel` when windows are *away* from the panel, not when a window is *near* it.
 
+### How Blur my Shell Plus Solves It
+
+```text
+Meta.WindowActor  <── Compiz WobblyEffect (Clutter.DeformEffect, optional)
+ ├── [0] bms-application-blurred-widget   <── Outside RWCN FBO; captures live backdrop
+ │       └── GPU Bezier Cogl.Snippet      <── Per-pixel wobbly backdrop sampling (1 quad)
+ └── [1] MetaSurfaceActorWayland          <── RWCN ShadowRoom + Rounded/SharpCornersEffect
+```
+
 ---
 
-## Features & Architecture
+## Features
 
 - **Baked Rounded Window Corners Native (`v9 / 51.2`):**
-  - Attaches `ShadowRoomEffect`, `RoundedCornersEffect`, and `SharpRoundedCornersEffect` strictly to **`MetaSurfaceActor`** (leaving BMS's `bms-application-blurred-widget` outside the offscreen FBO).
-  - Sharp, rounded windows **plus** live dynamic blur in Normal view, Overview, and maximized libadwaita apps.
-  - Auto-syncs RWCN `corner-radius` and `round-maximized` with BMS Applications `corner-radius` and `corner-when-maximized`.
-  - Lives cleanly inside BMS's **Shell** tab with a live on/off toggle.
-- **Baked Compiz Wobbly Windows (`v33`) + Per-Pixel GPU Bezier Backdrop Blur:**
-  - Expands BMS's backdrop capture region dynamically during wobbles and evaluates the exact 4×4 bicubic Bezier patch **per pixel** inside a cached `Cogl.Snippet` (`TEXTURE_LOOKUP`) on a single quad — smooth in both horizontal and vertical movement with zero banding/stepping.
-  - Re-renders blur in lockstep with each deformation frame and copies the full capture on FBO clear/resize (fixing late adaptation on unfullscreen and unmaximize).
-  - Lives inside BMS's **Shell** tab with a live on/off toggle.
+  - Targets `MetaSurfaceActor` directly so BMS's blur widget stays outside the offscreen FBO.
+  - Sharp, rounded corners + live dynamic blur in Normal view, Overview, and maximized libadwaita apps.
+  - Auto-syncs `corner-radius` and `round-maximized` with BMS Applications (`corner-radius` / `corner-when-maximized`).
+  - Nested inside BMS's **Shell** tab with a live on/off switch.
+- **Baked Compiz Wobbly Windows (`v33`) + Per-Pixel GPU Bezier Blur:**
+  - Expands backdrop capture dynamically during wobbles and evaluates the exact 4×4 bicubic Bezier patch **per pixel** inside a cached `Cogl.Snippet` (`TEXTURE_LOOKUP`) on a single quad — smooth in both horizontal and vertical movement with zero banding.
+  - Copies the full capture immediately on FBO clear/resize (fixing late blur adaptation on unfullscreen and unmaximize).
+  - Nested inside BMS's **Shell** tab with a live on/off switch.
 - **Magic Lamp Blur Sync:**
-  - Automatically detects `compiz-alike-magic-lamp-effect` (`minimize-magic-lamp-effect` / `unminimize-magic-lamp-effect`), hides `blur_actor` during the animation, and restores it cleanly on `notify::actor` — zero edits to Magic Lamp required.
-- **Panel Gradient Proximity Inversion Toggle (`gradient-panel-invert`):**
-  - Adds **Invert gradient on proximity** under **Shell → Panel** so `.gradient-panel` / `.gradient-panel-reverse` can apply when a window is *near* the panel (alongside blur) instead of when away.
+  - Automatically detects `compiz-alike-magic-lamp-effect` (`minimize-magic-lamp-effect` / `unminimize-magic-lamp-effect`), hides window blur during the animation, and restores it cleanly via `notify::actor`.
+- **Panel Gradient Proximity Toggle (`gradient-panel-invert`):**
+  - Adds **Invert gradient on proximity** under **Shell → Panel** so `.gradient-panel` / `.gradient-panel-reverse` applies when a window is *near* the panel (with blur) instead of when away.
 - **GTK-Aware Window Opacity (`BMS-GTK-PATCH v2`):**
-  - Detects native GTK3/GTK4 and Flatpak GTK apps so they rely on real CSS background transparency (keeping text/icons crisp at 100% opacity) while non-GTK apps (Chromium, Electron, Firefox, Qt, etc.) use BMS's window opacity fade.
-  - Optional GTK3/GTK4 CSS included in [`gtk-transparency/`](gtk-transparency/).
+  - Detects native GTK3/GTK4 and Flatpak GTK apps so they use real CSS background transparency (100% crisp text/icons) while non-GTK apps (Chromium, Electron, Firefox, Qt, etc.) use BMS's opacity fade.
 
 ---
 
@@ -39,6 +52,7 @@ Running these three extensions separately on GNOME Shell Wayland causes fundamen
 
 > **Requirements:** GNOME Shell 46–51 (tested on GNOME Shell 51 / Wayland), `glib-compile-schemas` (`libglib2.0-bin` on Ubuntu/Debian).
 
+### Option 1: From Git (Recommended)
 ```bash
 git clone https://github.com/shakerbr/blur-my-shell-plus.git
 cd blur-my-shell-plus
@@ -50,7 +64,20 @@ To also install the optional GTK3/GTK4 transparent background CSS (and Flatpak o
 ./install.sh --gtk-css
 ```
 
-Then **log out and log back in** (required on Wayland to load new GNOME Shell extension modules).
+### Option 2: From Release Zip
+Download `blur-my-shell-plus@shakerbr.shell-extension.zip` from [Releases](https://github.com/shakerbr/blur-my-shell-plus/releases), disable upstream `blur-my-shell`, `rounded-window-corners-native`, and `compiz-windows-effect`, then run:
+```bash
+gnome-extensions install --force blur-my-shell-plus@shakerbr.shell-extension.zip
+gnome-extensions enable blur-my-shell-plus@shakerbr
+```
+
+> **Wayland note:** Log out and log back in after installing or updating so GNOME Shell loads the new ES modules.
+
+### Build a `.shell-extension.zip` Locally
+```bash
+./build.sh
+# Output: dist/blur-my-shell-plus@shakerbr.shell-extension.zip
+```
 
 ### Uninstall
 ```bash
@@ -59,9 +86,20 @@ Then **log out and log back in** (required on Wayland to load new GNOME Shell ex
 
 ---
 
-## Upstream Versions & Credits
+## Troubleshooting & Tuning
 
-This project is licensed under **GPL-3.0-or-later** and builds directly on the work of three upstream GNOME Shell extensions:
+- **Check GNOME Shell logs for errors:**
+  ```bash
+  journalctl -b /usr/bin/gnome-shell | grep -iE "blur|round|compiz|gjs"
+  ```
+- **Performance on laptop GPUs:** Running `Keep Windows Sharp` + dynamic blur (`sigma = 30`) on all windows is GPU-intensive. Lowering **Applications → Sigma** to `15–20` gives a nearly identical look with noticeably smoother frame pacing.
+- **Maximized libadwaita apps (e.g., Files / Settings):** Enable **Shell → Rounded Window Corners → Round libadwaita Apps** + **Round Maximized and Tiled Windows**.
+
+---
+
+## Upstream Versions, Corresponding Source & Credits
+
+Licensed under **GPL-3.0-or-later** ([`LICENSE`](LICENSE)). Built on three upstream GPL-3.0-or-later extensions:
 
 | Upstream Extension | Author | Base Version | License |
 |---|---|---|---|
@@ -69,4 +107,5 @@ This project is licensed under **GPL-3.0-or-later** and builds directly on the w
 | [Rounded Window Corners Native](https://github.com/ztrahmet/rounded-window-corners-native) (`rounded-window-corners@ztrahmet.github.io`) | Ahmet Öztürk | v9 (`51.2`) | GPL-3.0-or-later |
 | [Compiz windows effect](https://github.com/hermes83/compiz-windows-effect) (`compiz-windows-effect@hermes83.github.com`) | Mauro Pepe | v33 | GPL-3.0-or-later |
 
-All original copyright notices and GPL-3.0-or-later license headers are preserved.
+- Unmodified compiled UI/translation assets (`src/resources.gresource` and `src/locale/*/LC_MESSAGES/blur-my-shell@aunetx.mo`) come directly from upstream [Blur my Shell v78](https://github.com/aunetx/blur-my-shell), where their `.ui` and `.po` sources are hosted.
+- All original copyright headers and GPL-3.0-or-later notices are preserved.
