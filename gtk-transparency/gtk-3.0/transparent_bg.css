@@ -1,0 +1,6 @@
+window.background:not(.popup) { background-color: alpha(@theme_bg_color, 0.75); }
+
+headerbar, .titlebar, .sidebar { background-color: transparent; }
+
+/* keep menus solid */
+window.popup, menu, .popup decoration { background-color: alpha(@theme_bg_color, 0.75); }

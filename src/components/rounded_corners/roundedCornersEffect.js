@@ -1,0 +1,352 @@
+/**
+ * Rounded corners Clutter shader effect
+ *
+ * @author     Ahmet Öztürk <141689708+ztrahmet@users.noreply.github.com>
+ * @copyright  2026 Ahmet Öztürk
+ * @license    GPL-3.0-or-later
+ */
+
+import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
+import GObject from 'gi://GObject';
+
+import {SHADOW_SLOTS} from './shadowProfile.js';
+
+// Clutter sets each uniform as a single value, so every shadow layer has uniforms of its own.
+const SLOTS = Array.from({length: SHADOW_SLOTS}, (_, i) => i);
+
+export const DECLARATIONS = `
+// In actor pixels; the radii run clockwise from top-left.
+uniform vec4 bounds;
+uniform vec4 radii;
+
+// actorPixel = fboMap.xy + texCoord * fboMap.zw
+uniform vec4 fboMap;
+uniform float texelScale;
+uniform float smear;
+uniform float borderRemovalWidth;
+uniform float clip;
+uniform float pictureOpacity;
+
+uniform float outlineWidth;
+uniform float outlineOffset;
+uniform vec4 outlineColor;
+
+// Per layer: (dx, dy, spread, sigma) and its color.
+${SLOTS.map(i => `uniform vec4 shadowShape${i};\nuniform vec4 shadowColor${i};`).join('\n')}
+
+const float PI = 3.14159265;
+
+float coverage(float distance) {
+    return clamp(0.5 - distance * texelScale, 0.0, 1.0);
+}
+
+float cornerRadius(vec4 corners, vec2 p) {
+    vec2 side = p.x < 0.0 ? corners.xw : corners.yz;
+    return p.y < 0.0 ? side.x : side.y;
+}
+
+float sdRoundRect(vec2 p, vec2 halfSize, float r) {
+    vec2 q = abs(p) - halfSize + r;
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+}
+
+// GTK's box shadow, from gsk/gpu/shaders/gskgpuboxshadow.glsl (LGPL-2.1-or-later).
+
+// Abramowitz and Stegun 7.1.27.
+vec2 erfApprox(vec2 x) {
+    vec2 s = sign(x);
+    vec2 a = abs(x);
+    x = 1.0 + (0.278393 + (0.230389 + 0.078108 * (a * a)) * a) * a;
+    x *= x;
+    return s - s / (x * x);
+}
+
+float erfRange(vec2 x, float sigma) {
+    vec2 fromTo = 0.5 - 0.5 * erfApprox(x / (sigma * sqrt(2.0)));
+    return fromTo.y - fromTo.x;
+}
+
+// p measured inward from the corner.
+float blurCorner(vec2 p, float r, float sigma) {
+    if (r <= 0.0)
+        return 0.0;
+    p /= sigma;
+    r /= sigma;
+    if (min(p.x, p.y) <= -2.95 || max(p.x, p.y) - r >= 2.95)
+        return 0.0;
+
+    float start = max(p.y - 3.0, 0.0);
+    float step = (min(p.y + 3.0, r) - start) / 7.0;
+    float result = 0.0;
+    for (int i = 0; i < 8; i++) {
+        float y = start + float(i) * step;
+        float t = (r - y) / r;
+        float x = r - r * sqrt(max(1.0 - t * t, 0.0));
+        result -= exp(-0.5 * (p.y - y) * (p.y - y)) / sqrt(2.0 * PI) * erfRange(vec2(-p.x, x - p.x), 1.0);
+    }
+    return step * result;
+}
+
+// Like GTK, an unblurred layer is a plain shape.
+float shadowLayer(vec2 p, vec2 halfSize, float spread, float sigma) {
+    vec2 h = halfSize + spread;
+    vec4 corners = max(radii + sign(radii) * spread, 0.0);
+    if (sigma == 0.0)
+        return coverage(sdRoundRect(p, h, min(cornerRadius(corners, p), min(h.x, h.y))));
+
+    float shadow = erfRange(vec2(-h.x - p.x, h.x - p.x), sigma) * erfRange(vec2(-h.y - p.y, h.y - p.y), sigma);
+    shadow -= blurCorner(p + h, corners.x, sigma);
+    shadow -= blurCorner(vec2(h.x - p.x, p.y + h.y), corners.y, sigma);
+    shadow -= blurCorner(h - p, corners.z, sigma);
+    shadow -= blurCorner(vec2(p.x + h.x, h.y - p.y), corners.w, sigma);
+    return shadow;
+}
+
+void shadowSlot(int i, out vec4 shape, out vec4 color) {
+${SLOTS.map(i => `    ${i > 0 ? 'else ' : ''}if (i == ${i}) {
+        shape = shadowShape${i};
+        color = shadowColor${i};
+    }`).join('\n')}
+}
+
+// Premultiplied. As in GTK, each layer is drawn over the ones before it.
+vec4 shadow(vec2 p, vec2 halfSize) {
+    vec4 result = vec4(0.0);
+    for (int i = 0; i < ${SHADOW_SLOTS}; i++) {
+        vec4 shape, color;
+        shadowSlot(i, shape, color);
+        // The layers fill the slots from the first.
+        if (color.a == 0.0)
+            break;
+        float a = color.a * shadowLayer(p - shape.xy, halfSize, shape.z, shape.w);
+        result = vec4(color.rgb * a, a) + result * (1.0 - a);
+    }
+    return result;
+}
+
+// Where to take the color that replaces the app's own border.
+vec2 removalSample(vec2 p, vec2 halfSize, float r, float d) {
+    vec2 q = abs(p) - halfSize + r;
+    vec2 edge = halfSize - abs(p);
+    float reach = borderRemovalWidth + (0.5 + smear) / texelScale;
+
+    // Near an edge, as along the sides, so the arc doesn't pull the app's border lines in.
+    if (q.x <= 0.0 || q.y <= 0.0 || min(edge.x, edge.y) < reach)
+        return p - sign(p) * max(vec2(reach) - edge, 0.0);
+
+    // Parallel to the nearer edge, so lines running into the arc stay straight.
+    bool alongY = edge.x < edge.y;
+    vec2 dir = alongY ? vec2(0.0, -sign(p.y)) : vec2(-sign(p.x), 0.0);
+    float inward = dot(dir, -sign(p) * normalize(q));
+    return p + dir * max(reach + d, 0.0) / max(inward, 0.25);
+}
+`;
+
+export const CODE = `
+// Already applied to cogl_color_out, but not to what is added to it.
+float opacity = cogl_color_in.a;
+// The outline and shadow fade with the window's picture, as libadwaita draws them in it.
+float drawnOpacity = opacity * pictureOpacity;
+
+float removalWidth = borderRemovalWidth > 0.0 ? borderRemovalWidth + 2.0 * smear / texelScale : 0.0;
+
+// Cutting the border off moves the window's edge, and so its outline and shadow, in.
+vec2 halfSize = (bounds.zw - bounds.xy) * 0.5 - clip * removalWidth;
+removalWidth *= 1.0 - clip;
+
+vec2 p = fboMap.xy + cogl_tex_coord0_in.xy * fboMap.zw - (bounds.xy + bounds.zw) * 0.5;
+float maxRadius = min(halfSize.x, halfSize.y);
+float r = min(cornerRadius(radii, p), maxRadius);
+float d = sdRoundRect(p, halfSize, r);
+
+// Deeper inside the window there is nothing to replace or draw over.
+if (d > -(max(removalWidth, -outlineOffset) + 0.5 / texelScale)) {
+    float content = coverage(d);
+
+    float removalBand = content - coverage(d + removalWidth);
+    if (removalBand > 0.0) {
+        vec2 st = cogl_tex_coord0_in.xy + (removalSample(p, halfSize, r, d) - p) / fboMap.zw;
+        cogl_color_out = mix(cogl_color_out, texture2D(cogl_sampler0, st) * opacity, removalBand / content);
+    }
+
+    // GTK clips the window's background and its content each, over a shadow drawn only outside.
+    if (content < 1.0) {
+        float uncovered = 1.0 - content;
+        // Once at fractional scales, so edges don't pulse as the window moves.
+        float layer = smear > 0.0 ? 1.0 : uncovered;
+        cogl_color_out = mix(cogl_color_out, shadow(p, halfSize) * layer * drawnOpacity, uncovered * layer);
+    }
+
+    // GTK draws the outline over the window and its shadow.
+    float outlineBand = coverage(d - outlineOffset - outlineWidth) - coverage(d - outlineOffset);
+    float oa = outlineBand * outlineColor.a;
+    cogl_color_out = cogl_color_out * (1.0 - oa) + vec4(outlineColor.rgb, 1.0) * oa * drawnOpacity;
+}
+`;
+
+/**
+ * The uniforms a look sets, by name.
+ *
+ * @param {number[]} bounds - Frame rect [x1, y1, x2, y2], in actor pixels.
+ * @param {number[]} radii - Clockwise from top-left, in actor pixels.
+ * @param {object} look - A look from compileStyle().
+ * @param {string} border - How the app's own border is hidden: 'off', 'clip', or else extended.
+ * @returns {Array<[string, number[]]>}
+ */
+export function lookUniforms(bounds, radii, look, border) {
+    return [
+        ['clip', [border === 'clip' ? 1 : 0]],
+        ['bounds', bounds],
+        ['radii', radii],
+        ['outlineWidth', [look.outlineWidth]],
+        ['outlineOffset', [look.outlineOffset]],
+        ['outlineColor', look.outlineColor],
+        ...look.slots.flatMap(({shape, color}, i) => [[`shadowShape${i}`, shape], [`shadowColor${i}`, color]]),
+    ];
+}
+
+/**
+ * How much further than its width an app blurs its own border: one pixel at a fractional scale.
+ *
+ * @param {Meta.WindowActor} actor
+ * @returns {number} In actor pixels; none for a stretched buffer, like a video player's 1x1 one.
+ */
+export function appBlur(actor) {
+    const windowActor = actor?.constructor?.$gtype?.name?.startsWith('MetaSurface')
+        ? actor.get_parent()
+        : actor;
+    const content = windowActor?.get_texture?.();
+    const buffer = content?.get_texture?.();
+    if (!buffer)
+        return 0;
+    const [, logicalWidth, logicalHeight] = content.get_preferred_size();
+    if (logicalWidth <= 0 || logicalHeight <= 0)
+        return 0;
+    const appScale = Math.sqrt(buffer.get_width() * buffer.get_height() / (logicalWidth * logicalHeight));
+    return appScale > 1 && appScale % 1 !== 0 ? 1 / appScale : 0;
+}
+
+/**
+ * The opacity of the window's picture, where mutter applies an X11 window's opacity and some extensions fade it.
+ *
+ * @param {Meta.WindowActor | Clutter.Actor} actor
+ * @returns {number} In 0..1.
+ */
+export function pictureOpacity(actor) {
+    if (actor.constructor.$gtype.name.startsWith('MetaSurface'))
+        return 1;
+    const picture = actor.get_children().find(child => child.constructor.$gtype.name.startsWith('MetaSurface'));
+    return picture ? picture.opacity / 255 : 1;
+}
+
+export const RoundedCornersEffect = GObject.registerClass(
+class RoundedCornersEffect extends Clutter.ShaderEffect {
+    constructor() {
+        super();
+        this._smear = 0;
+        this._borderWidth = 0;
+        this._uniforms = new Map();
+    }
+
+    vfunc_get_static_snippet() {
+        return Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, DECLARATIONS, CODE);
+    }
+
+    // The smear follows the window's monitors, which can change without it being drawn again, as an X11 window's do.
+    vfunc_set_actor(actor) {
+        this.actor?.disconnectObject(this);
+        super.vfunc_set_actor(actor);
+        actor?.connectObject('stage-views-changed', () => this._setSmear(), this);
+    }
+
+    /**
+     * Where Clutter places the framebuffer for this volume, as in clutter_offscreen_effect_pre_paint().
+     *
+     * @param {Clutter.PaintVolume} volume - The one Clutter sizes the framebuffer from.
+     */
+    mapFramebuffer(volume) {
+        const actor = this.get_actor();
+        const origin = volume.get_origin();
+        const spanX = Math.round(volume.get_width()) + 3;
+        const spanY = Math.round(volume.get_height()) + 3;
+        const x = Math.ceil(origin.x + volume.get_width() + 0.75) - spanX;
+        const y = Math.ceil(origin.y + volume.get_height() + 0.75) - spanY;
+        this._setUniform('fboMap', [x, y, spanX, spanY]);
+        this._setUniform('texelScale', [actor.get_resource_scale()]);
+        this._setSmear();
+        this._setBorderRemoval();
+        this._setUniform('pictureOpacity', [pictureOpacity(actor)]);
+    }
+
+    // Fractional scales blur the window by up to a texel. Off screen, keep the last value, as Clutter does.
+    _setSmear() {
+        const views = this.get_actor().peek_stage_views();
+        if (views.length > 0)
+            this._smear = Math.max(...views.map(view => view.get_scale())) % 1 === 0 ? 0 : 1;
+        this._setUniform('smear', [this._smear]);
+    }
+
+    _setBorderRemoval() {
+        const removal = this._borderWidth > 0 ? this._borderWidth + appBlur(this.get_actor()) : 0;
+        this._setUniform('borderRemovalWidth', [removal]);
+    }
+
+    // Outside a paint, setting a uniform repaints the window.
+    _setUniform(name, values) {
+        const last = this._uniforms.get(name);
+        if (last && last.every((value, i) => value === values[i]))
+            return;
+        this._uniforms.set(name, values);
+        this.set_uniform_float(name, values.length, values);
+    }
+
+    /**
+     * @param {number[]} bounds - As for lookUniforms().
+     * @param {number[]} radii
+     * @param {object} look
+     * @param {string} border
+     * @param {number} borderWidth
+     */
+    update(bounds, radii, look, border, borderWidth) {
+        this._borderWidth = border === 'off' ? 0 : borderWidth;
+        for (const [name, values] of lookUniforms(bounds, radii, look, border))
+            this.set_uniform_float(name, values.length, values);
+        this._setBorderRemoval();
+    }
+});
+
+// Room for the shadow and outline, given to the offscreen effect after it.
+// The effect is mapped here, not when painted, as GJS would keep each paint's buffers until it collects garbage.
+export const ShadowRoomEffect = GObject.registerClass(
+class ShadowRoomEffect extends Clutter.Effect {
+    /**
+     * @param {RoundedCornersEffect} effect
+     */
+    constructor(effect) {
+        super();
+        this._box = new Clutter.ActorBox();
+        this._effect = effect;
+    }
+
+    /**
+     * @param {number[]} box - [x1, y1, x2, y2], in actor pixels.
+     * @returns {boolean} Whether the room changed.
+     */
+    setBox([x1, y1, x2, y2]) {
+        const box = Clutter.ActorBox.new(x1, y1, x2, y2);
+        if (box.equal(this._box))
+            return false;
+        this._box = box;
+        return true;
+    }
+
+    // Clutter asks disabled effects too.
+    vfunc_modify_paint_volume(volume) {
+        if (this.enabled)
+            volume.union_box(this._box);
+        if (this._effect.enabled)
+            this._effect.mapFramebuffer(volume);
+        return true;
+    }
+});

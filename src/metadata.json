@@ -1,0 +1,24 @@
+{
+  "name": "Blur my Shell Plus",
+  "description": "Unified fork of Blur my Shell (v78) with baked-in Rounded Window Corners Native (v9 / 51.2), Compiz Wobbly Windows (v33) with a per-pixel GPU Bezier backdrop blur shader, Magic Lamp blur sync, inverted panel gradient proximity toggle, and GTK-aware window opacity.",
+  "uuid": "blur-my-shell-plus@shakerbr",
+  "url": "https://github.com/shakerbr/blur-my-shell-plus",
+  "gettext-domain": "blur-my-shell@aunetx",
+  "settings-schema": "org.gnome.shell.extensions.blur-my-shell",
+  "original-authors": [
+    "me@aunetx.dev"
+  ],
+  "session-modes": [
+    "unlock-dialog",
+    "user"
+  ],
+  "shell-version": [
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "version": 1
+}

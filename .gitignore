@@ -1,0 +1,4 @@
+src/schemas/gschemas.compiled
+*.bak
+__pycache__/
+.DS_Store
