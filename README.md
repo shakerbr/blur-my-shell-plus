@@ -106,7 +106,7 @@ gnome-extensions enable blur-my-shell-plus@shakerbr
 
 ## Upstream Versions, Corresponding Source & Credits
 
-Licensed under **GPL-3.0-or-later** ([`LICENSE`](LICENSE)). See [`CHANGELOG.md`](CHANGELOG.md) for release history. Built on three upstream GPL-3.0-or-later extensions:
+Licensed under **GPL-3.0-or-later** ([`LICENSE`](LICENSE)). See [`CHANGELOG.md`](CHANGELOG.md) for release history. Built on four upstream GPL-3.0-or-later extensions:
 
 | Upstream Extension | Author | Base Version | License |
 | :--- | :--- | :---: | :---: |
