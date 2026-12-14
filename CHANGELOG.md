@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.3.0 (2026-12-14)
+
+- **Baked Transparent Window Moving (`v22`):** Integrated `transparent-window-moving` directly into Blur my Shell Plus (`components/transparent_moving/`, `preferences/transparent_moving/`) using a `WeakMap` per window (fixing multi-window same-PID opacity collisions), a native Adwaita subpage, a custom frameless symbolic icon (`bms-transparent-moving-symbolic.svg`), and a live on/off toggle under **Shell → Window Effects**.
+- **`install.sh` & `upstream.json`:** Automatically disables standalone `transparent-window-moving@noobsai.github.com` on install and tracks it in `scripts/check-upstream.py`.
+
 ## v1.2.0 (2026-12-14)
 
 - **Built-in GTK Transparent Background Manager:** Added a toggleable **GTK Transparent Background** section under **Applications** (`gtk-transparent-bg`, default `false`, plus `gtk-transparent-bg-opacity` `0.30 – 1.00`) that non-destructively manages `bms-transparent-bg.css` in `~/.config/gtk-3.0/` and `~/.config/gtk-4.0/` (background/popover opacity only, never touching window decorations) and grants Flatpak read-only access. When turned off, GTK apps fall back to standard BMS opacity fading.

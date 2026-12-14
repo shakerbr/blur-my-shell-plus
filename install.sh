@@ -9,6 +9,7 @@ CONFLICTS=(
     "rounded-window-corners@ztrahmet.github.io"
     "compiz-windows-effect@hermes83.github.com"
     "compiz-alike-magic-lamp-effect@hermes83.github.com"
+    "transparent-window-moving@noobsai.github.com"
 )
 
 INSTALL_GTK_CSS=false

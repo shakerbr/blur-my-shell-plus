@@ -16,6 +16,7 @@ import { AppStylesPage as RoundedAppStylesPage } from '../../rounded_corners/app
 import { GeneralStyle as RoundedGeneralStyle } from '../../rounded_corners/styleGroups.js';
 import { CompizPage } from '../../compiz_effect/page.js';
 import { MagicLampPage } from '../../magic_lamp/page.js';
+import { TransparentMovingPage } from '../../transparent_moving/page.js';
 
 import { ComponentRow } from '../../widgets/component_row.js';
 
@@ -36,7 +37,7 @@ export const ShellPage = GObject.registerClass({
         'coverflow_alt_tab_row'
     ],
 }, class ShellPage extends Adw.PreferencesPage {
-    constructor(preferences, pipelines_manager, pipelines_page, window, rc_settings = null, compiz_settings = null, magic_lamp_settings = null) {
+    constructor(preferences, pipelines_manager, pipelines_page, window, rc_settings = null, compiz_settings = null, magic_lamp_settings = null, transparent_moving_settings = null) {
         super({});
 
         this._window = window;
@@ -76,11 +77,11 @@ export const ShellPage = GObject.registerClass({
             component(preferences.coverflow_alt_tab)
         );
 
-        if (rc_settings || compiz_settings || magic_lamp_settings)
-            this._add_window_effects_group(rc_settings, compiz_settings, magic_lamp_settings);
+        if (rc_settings || compiz_settings || magic_lamp_settings || transparent_moving_settings)
+            this._add_window_effects_group(rc_settings, compiz_settings, magic_lamp_settings, transparent_moving_settings);
     }
 
-    _add_window_effects_group(rc_settings, compiz_settings, magic_lamp_settings) {
+    _add_window_effects_group(rc_settings, compiz_settings, magic_lamp_settings, transparent_moving_settings) {
         const group = new Adw.PreferencesGroup({ title: 'Window Effects' });
         const add_row = (icon, title, subtitle, gsettings, create_page) => {
             const row = new ComponentRow({ title, subtitle });
@@ -126,6 +127,16 @@ export const ShellPage = GObject.registerClass({
                 'Compiz-alike minimize/unminimize animation, synced with window blur',
                 magic_lamp_settings,
                 () => new MagicLampPage(magic_lamp_settings)
+            );
+        }
+
+        if (transparent_moving_settings) {
+            add_row(
+                'bms-transparent-moving-symbolic',
+                'Transparent Window Moving',
+                'Make window surfaces semi-transparent while dragging or resizing',
+                transparent_moving_settings,
+                () => new TransparentMovingPage(transparent_moving_settings)
             );
         }
 

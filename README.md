@@ -42,6 +42,7 @@ Meta.WindowActor  <── Compiz WobblyEffect (Clutter.DeformEffect, optional)
 | :--- | :--- |
 | **Baked Rounded Window Corners Native (`v9 / 51.2`)** | Targets `MetaSurfaceActor` directly so BMS's blur widget stays outside the offscreen FBO. Sharp rounded corners + live dynamic blur in Normal view, Overview, and maximized libadwaita apps. Auto-syncs `corner-radius` and `round-maximized` with BMS Applications. Nested inside BMS's **Shell** tab with a live switch. |
 | **Baked Compiz Wobbly Windows (`v33`) + GPU Bezier Blur** | Expands backdrop capture dynamically during wobbles and evaluates the exact 4×4 bicubic Bezier patch **per pixel** inside a cached `Cogl.Snippet` (`TEXTURE_LOOKUP`) on a single quad—smooth in both horizontal and vertical movement with zero banding. Copies full capture immediately on FBO clear/resize (fixing late blur adaptation on unfullscreen/unmaximize). |
+| **Baked Transparent Window Moving (`v22`)** | Fades `MetaSurfaceActor` smoothly on drag/resize (using a per-window `WeakMap`), restoring exact pre-grab opacity on release. Nested under **Shell → Window Effects** with a live switch and custom symbolic icon. |
 | **Baked Compiz Magic Lamp (`v25`) + Blur Sync** | Built-in `compiz-alike-magic-lamp-effect` minimize/unminimize animations, automatically hiding window blur during flight and restoring it cleanly via `notify::actor`. Nested inside BMS's **Shell** tab with a live switch. |
 | **Panel Gradient Proximity Toggle (`gradient-panel-invert`)** | Adds **Invert gradient on proximity** under **Shell → Panel** so `.gradient-panel` / `.gradient-panel-reverse` applies when a window is *near* the panel (with blur) instead of when away. |
 | **GTK-Aware Window Opacity (`BMS-GTK-PATCH v2`)** | Detects native GTK3/GTK4 and Flatpak GTK apps so they use real CSS background transparency (100% crisp text & icons) while non-GTK apps (Chromium, Electron, Firefox, Qt, etc.) use BMS's opacity fade. |
@@ -106,7 +107,7 @@ gnome-extensions enable blur-my-shell-plus@shakerbr
 
 ## Upstream Versions, Corresponding Source & Credits
 
-Licensed under **GPL-3.0-or-later** ([`LICENSE`](LICENSE)). See [`CHANGELOG.md`](CHANGELOG.md) for release history. Built on four upstream GPL-3.0-or-later extensions:
+Licensed under **GPL-3.0-or-later** ([`LICENSE`](LICENSE)). See [`CHANGELOG.md`](CHANGELOG.md) for release history. Built on five upstream GPL-3.0-or-later extensions:
 
 | Upstream Extension | Author | Base Version | License |
 | :--- | :--- | :---: | :---: |

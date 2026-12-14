@@ -36,6 +36,15 @@
       "pinned_ego_version": 25,
       "pinned_tag": null,
       "notes": "Magic Lamp minimize/unminimize deformation (coupled with live deformation blur)"
+    },
+    {
+      "id": "transparent-window-moving",
+      "name": "Transparent Window Moving",
+      "uuid": "transparent-window-moving@noobsai.github.com",
+      "github": "Noobsai/transparent-window-moving",
+      "pinned_ego_version": 22,
+      "pinned_tag": null,
+      "notes": "Semi-transparent window surface while moving or resizing"
     }
   ]
 }

@@ -21,6 +21,7 @@ import { ApplicationsBlur } from './components/applications/index.js';
 import { RoundedCornersComponent } from './components/rounded_corners/index.js';
 import { CompizEffectComponent } from './components/compiz_effect/index.js';
 import { MagicLampComponent } from './components/magic_lamp/index.js';
+import { TransparentMovingComponent } from './components/transparent_moving/index.js';
 import { ScreenshotBlur } from './components/screenshot.js';
 import { PopupBlur } from './components/popup/index.js';
 import { connect_component_settings } from './components/settings_connections.js';
@@ -77,6 +78,7 @@ export default class BlurMyShell extends Extension {
         this._rounded_corners = new RoundedCornersComponent(this);
         this._compiz_effect = new CompizEffectComponent(this);
         this._magic_lamp = new MagicLampComponent(this);
+        this._transparent_moving = new TransparentMovingComponent(this);
         this._screenshot_blur = new ScreenshotBlur(...init());
         this._popup = new PopupBlur(...init());
         this._power_profile_monitor = Gio.PowerProfileMonitor.dup_default();
@@ -125,6 +127,7 @@ export default class BlurMyShell extends Extension {
         this._rounded_corners.disable();
         this._compiz_effect.disable();
         this._magic_lamp.disable();
+        this._transparent_moving.disable();
 
         this._panel_blur = null;
         this._dash_to_dock_blur = null;
@@ -137,6 +140,7 @@ export default class BlurMyShell extends Extension {
         this._rounded_corners = null;
         this._compiz_effect = null;
         this._magic_lamp = null;
+        this._transparent_moving = null;
         this._screenshot_blur = null;
         this._popup = null;
         this._power_profile_monitor = null;
@@ -215,6 +219,7 @@ export default class BlurMyShell extends Extension {
         this._rounded_corners.disable();
         this._compiz_effect.disable();
         this._magic_lamp.disable();
+        this._transparent_moving.disable();
         this._screenshot_blur.disable();
 
         this._user_session_mode_enabled = false;
@@ -251,6 +256,7 @@ export default class BlurMyShell extends Extension {
         this._enable_component(this._rounded_corners, true);
         this._enable_component(this._compiz_effect, true);
         this._enable_component(this._magic_lamp, true);
+        this._enable_component(this._transparent_moving, true);
         this._enable_component(this._window_list_blur, this._settings.window_list.BLUR);
         this._enable_component(this._coverflow_alt_tab_blur, this._settings.coverflow_alt_tab.BLUR);
         this._enable_component(this._screenshot_blur, this._settings.screenshot.BLUR);

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Subtle glass fill -->
+  <rect x="2" y="2" width="12" height="12" rx="2.5" fill="currentColor" opacity="0.18"/>
+  <!-- Dashed/translucent window outline -->
+  <path d="M4 1.5h8A2.5 2.5 0 0 1 14.5 4v8a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 12V4A2.5 2.5 0 0 1 4 1.5Zm0 1A1.5 1.5 0 0 0 2.5 4v8A1.5 1.5 0 0 0 4 13.5h8a1.5 1.5 0 0 0 1.5-1.5V4A1.5 1.5 0 0 0 12 2.5Z" fill="currentColor" opacity="0.65"/>
+  <!-- 4-way move cross arrows in center -->
+  <path d="M8 4 6.2 5.8h1.3v1.7H5.8V6.2L4 8l1.8 1.8V8.5h1.7v1.7H6.2L8 12l1.8-1.8H8.5V8.5h1.7v1.3L12 8l-1.8-1.8v1.3H8.5V5.8h1.3Z" fill="currentColor"/>
+</svg>

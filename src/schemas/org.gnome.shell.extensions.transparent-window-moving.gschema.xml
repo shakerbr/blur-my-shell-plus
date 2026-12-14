@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.transparent-window-moving"
+          path="/org/gnome/shell/extensions/transparent-window-moving/">
+    <key name="window-opacity" type="i">
+      <default>128</default>
+      <summary>Opacity</summary>
+      <description>This will decide how transparent dragged window is.</description>
+    </key>
+    <key name="transition-time" type="d">
+      <default>0.1</default>
+      <summary>Transition Time</summary>
+      <description>Animation time.</description>
+    </key>
+    <key name="transparent-on-moving" type="b">
+      <default>true</default>
+      <summary>Transparent on moving</summary>
+      <description>Transparent on moving.</description>
+    </key>
+    <key name="transparent-on-resizing" type="b">
+      <default>true</default>
+      <summary>Transparent on resizing</summary>
+      <description>Transparent on resizing.</description>
+    </key>
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Enable transparent window moving</summary>
+      <description>Whether to make windows semi-transparent while moving or resizing.</description>
+    </key>
+  </schema>
+</schemalist>
