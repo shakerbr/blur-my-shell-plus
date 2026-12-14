@@ -7,7 +7,10 @@
 
 import GObject from 'gi://GObject';
 import Clutter from 'gi://Clutter';
+import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import { refresh_blur } from '../../render/backdrop/deformation.js';
 
 class AbstractCommonMagicLampEffect extends Clutter.DeformEffect {
     static {
@@ -163,6 +166,44 @@ class AbstractCommonMagicLampEffect extends Clutter.DeformEffect {
         }
     }
 
+    /// [BMS] Lets the blur of this window follow the Magic Lamp funnel deformation.
+    getDeformation() {
+        if (!this.initialized)
+            return null;
+
+        const map = (x, y) => {
+            const actor = this.get_actor();
+            const w = actor?.width > 0 ? actor.width : this.window.width;
+            const h = actor?.height > 0 ? actor.height : this.window.height;
+            const v = {
+                x, y,
+                tx: Math.min(Math.max(x / w, 0), 1),
+                ty: Math.min(Math.max(y / h, 0), 1),
+            };
+            this.vfunc_deform_vertex(w, h, v);
+            return [v.x, v.y];
+        };
+
+        return {
+            map,
+            span: () => {
+                const actor = this.get_actor();
+                const w = actor?.width > 0 ? actor.width : this.window.width;
+                const h = actor?.height > 0 ? actor.height : this.window.height;
+                let furthest = 0;
+                for (let j = 0; j <= 4; j++) {
+                    for (let i = 0; i <= 4; i++) {
+                        const x = i / 4 * w;
+                        const y = j / 4 * h;
+                        const [qx, qy] = map(x, y);
+                        furthest = Math.max(furthest, Math.abs(qx - x), Math.abs(qy - y));
+                    }
+                }
+                return furthest;
+            },
+        };
+    }
+
     vfunc_deform_vertex(w, h, v) {
         if (this.initialized) {
             let propX = w / this.window.width;
@@ -271,6 +312,7 @@ export class MagicLampMinimizeEffect extends AbstractCommonMagicLampEffect {
 
         this.actor.get_parent().queue_redraw();
         this.invalidate();
+        refresh_blur(this.actor);
     }
 
     vfunc_modify_paint_volume(pv) {
@@ -306,6 +348,7 @@ export class MagicLampUnminimizeEffect extends AbstractCommonMagicLampEffect {
 
         this.actor.get_parent().queue_redraw();
         this.invalidate();
+        refresh_blur(this.actor);
     }
 
     vfunc_modify_paint_volume(pv) {

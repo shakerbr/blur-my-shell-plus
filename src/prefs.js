@@ -1,4 +1,5 @@
 import Gdk from 'gi://Gdk';
+import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
@@ -23,8 +24,9 @@ export default class BlurMyShellPreferences extends ExtensionPreferences {
     constructor(metadata) {
         super(metadata);
 
-        Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
-            .add_resource_path(ICONS_RESOURCE_PATH);
+        const iconTheme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default());
+        iconTheme.add_resource_path(ICONS_RESOURCE_PATH);
+        iconTheme.add_search_path(GLib.build_filenamev([this.path, 'preferences', 'icons']));
     }
 
     fillPreferencesWindow(window) {

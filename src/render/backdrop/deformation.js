@@ -4,10 +4,15 @@
 /// so that it can take its backdrop from there.
 
 export const WINDOW_DEFORM_EFFECT = 'wobbly-compiz-effect';
+const DEFORM_EFFECT_NAMES = [
+    WINDOW_DEFORM_EFFECT,
+    'minimize-magic-lamp-effect',
+    'unminimize-magic-lamp-effect',
+];
 
 /// A margin is kept in steps, so that the capture isn't reallocated at every frame.
 const MARGIN_STEP = 32;
-const MARGIN_MAX = 640;
+const MARGIN_MAX = 1280;
 
 /// The deformation of the window the actor is the direct child of, if one is running.
 ///
@@ -16,7 +21,14 @@ const MARGIN_MAX = 640;
 /// look, and `offset` is the position of the actor in the window actor.
 export function find_deformation(actor) {
     const window_actor = actor.get_parent();
-    const effect = window_actor?.get_effect?.(WINDOW_DEFORM_EFFECT);
+    if (!window_actor?.get_effect)
+        return null;
+    let effect = null;
+    for (const name of DEFORM_EFFECT_NAMES) {
+        effect = window_actor.get_effect(name);
+        if (effect)
+            break;
+    }
     const deformation = effect?.getDeformation?.();
     if (!deformation)
         return null;

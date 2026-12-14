@@ -1,7 +1,5 @@
 import Adw from 'gi://Adw';
-import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
-import Gtk from 'gi://Gtk';
 
 import { ui_template } from '../../resources.js';
 import { initialize_legacy_blur_notice } from '../../legacy_blur_notice.js';
@@ -19,7 +17,7 @@ import { GeneralStyle as RoundedGeneralStyle } from '../../rounded_corners/style
 import { CompizPage } from '../../compiz_effect/page.js';
 import { MagicLampPage } from '../../magic_lamp/page.js';
 
-import '../../widgets/component_row.js';
+import { ComponentRow } from '../../widgets/component_row.js';
 
 
 export const ShellPage = GObject.registerClass({
@@ -78,66 +76,60 @@ export const ShellPage = GObject.registerClass({
             component(preferences.coverflow_alt_tab)
         );
 
-        if (rc_settings)
-            this._add_rounded_corners_row(rc_settings);
-        if (compiz_settings)
-            this._add_compiz_row(compiz_settings);
-        if (magic_lamp_settings)
-            this._add_magic_lamp_row(magic_lamp_settings);
+        if (rc_settings || compiz_settings || magic_lamp_settings)
+            this._add_window_effects_group(rc_settings, compiz_settings, magic_lamp_settings);
     }
 
-    _add_toggle_subpage_row(title, subtitle, gsettings, create_page) {
-        const group = new Adw.PreferencesGroup();
-        const row = new Adw.ActionRow({ title, subtitle, activatable: true });
-        const toggle = new Gtk.Switch({ valign: Gtk.Align.CENTER });
-        gsettings.bind('enabled', toggle, 'active', Gio.SettingsBindFlags.DEFAULT);
-        row.add_suffix(toggle);
-        row.add_suffix(new Gtk.Separator({
-            orientation: Gtk.Orientation.VERTICAL,
-            margin_top: 8,
-            margin_bottom: 8,
-        }));
-        row.add_suffix(new Gtk.Image({ icon_name: 'go-next-symbolic' }));
-        row.connect('activated', () => this.open_subpage(row, create_page));
-        group.add(row);
+    _add_window_effects_group(rc_settings, compiz_settings, magic_lamp_settings) {
+        const group = new Adw.PreferencesGroup({ title: 'Window Effects' });
+        const add_row = (icon, title, subtitle, gsettings, create_page) => {
+            const row = new ComponentRow({ title, subtitle });
+            row.icon = icon;
+            row.initialize_setting(gsettings, 'enabled', () => this.open_subpage(row, create_page));
+            group.add(row);
+        };
+
+        if (rc_settings) {
+            add_row(
+                'bms-rounded-corners-symbolic',
+                'Rounded Window Corners',
+                'Native window corner rounding, outlines, shadows, and sharpness',
+                rc_settings,
+                () => {
+                    const general = new RoundedGeneralStyle(rc_settings);
+                    return new RoundedGeneralPage(rc_settings, general, {
+                        openApps: () => this._window.push_subpage(
+                            create_subpage('Apps', new RoundedAppsPage(rc_settings))
+                        ),
+                        openAppStyles: () => this._window.push_subpage(
+                            create_subpage('App Styles', new RoundedAppStylesPage(rc_settings, general, this._window))
+                        ),
+                    });
+                }
+            );
+        }
+
+        if (compiz_settings) {
+            add_row(
+                'bms-wobbly-windows-symbolic',
+                'Wobbly Windows',
+                'Compiz windows effect, with a blur that follows the wobble',
+                compiz_settings,
+                () => new CompizPage(compiz_settings)
+            );
+        }
+
+        if (magic_lamp_settings) {
+            add_row(
+                'bms-magic-lamp-symbolic',
+                'Magic Lamp',
+                'Compiz-alike minimize/unminimize animation, synced with window blur',
+                magic_lamp_settings,
+                () => new MagicLampPage(magic_lamp_settings)
+            );
+        }
+
         this.add(group);
-    }
-
-    _add_compiz_row(compiz_settings) {
-        this._add_toggle_subpage_row(
-            'Wobbly Windows',
-            'Compiz windows effect, with a blur that follows the wobble',
-            compiz_settings,
-            () => new CompizPage(compiz_settings)
-        );
-    }
-
-    _add_magic_lamp_row(magic_lamp_settings) {
-        this._add_toggle_subpage_row(
-            'Magic Lamp',
-            'Compiz-alike minimize/unminimize animation, synced with window blur',
-            magic_lamp_settings,
-            () => new MagicLampPage(magic_lamp_settings)
-        );
-    }
-
-    _add_rounded_corners_row(rc_settings) {
-        this._add_toggle_subpage_row(
-            'Rounded Window Corners',
-            'Native window corner rounding, outlines, shadows, and sharpness',
-            rc_settings,
-            () => {
-                const general = new RoundedGeneralStyle(rc_settings);
-                return new RoundedGeneralPage(rc_settings, general, {
-                    openApps: () => this._window.push_subpage(
-                        create_subpage('Apps', new RoundedAppsPage(rc_settings))
-                    ),
-                    openAppStyles: () => this._window.push_subpage(
-                        create_subpage('App Styles', new RoundedAppStylesPage(rc_settings, general, this._window))
-                    ),
-                });
-            }
-        );
     }
 
     add_component(row, component_preferences, create_page) {

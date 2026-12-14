@@ -35,4 +35,12 @@ export const ComponentRow = GObject.registerClass({
         );
         this.connect('activated', open_page);
     }
+
+    initialize_setting(gsettings, key, open_page) {
+        gsettings.bind(
+            key, this._blur, 'active',
+            Gio.SettingsBindFlags.DEFAULT
+        );
+        this.connect('activated', open_page);
+    }
 });

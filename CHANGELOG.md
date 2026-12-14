@@ -2,7 +2,8 @@
 
 ## v1.1.0 (2026-12-14)
 
-- **Baked Compiz-alike Magic Lamp Effect (`v25`):** Integrated `compiz-alike-magic-lamp-effect` directly into Blur my Shell Plus (`components/magic_lamp/`, `preferences/magic_lamp/`), preserving existing `dconf` settings and adding a **Magic Lamp** row with a live on/off toggle under the **Shell** tab.
+- **Baked Compiz-alike Magic Lamp Effect (`v25`) + Live Deformation-Aware Blur:** Integrated `compiz-alike-magic-lamp-effect` directly into Blur my Shell Plus (`components/magic_lamp/`, `preferences/magic_lamp/`), preserving existing `dconf` settings and hooking Magic Lamp into `render/backdrop/deformation.js` so window blur follows the funnel live during minimize/unminimize.
+- **Native `Window Effects` UI Section + Custom Symbolic Icons:** Grouped **Rounded Window Corners**, **Wobbly Windows**, and **Magic Lamp** under a dedicated **Window Effects** section in the **Shell** tab using BMS's native `ComponentRow` widget with bespoke 16×16 GNOME symbolic SVG icons.
 - **`install.sh`:** Automatically disables standalone `compiz-alike-magic-lamp-effect@hermes83.github.com` when installing.
 
 ## v1.0.0 (2026-12-13)

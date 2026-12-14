@@ -79,8 +79,8 @@ export const ApplicationsBlur = class ApplicationsBlur {
 
         this.connect_to_overview();
 
-        // Hide application blur while Magic Lamp deforms the window into/out of the dock,
-        // avoiding a stretched blur rectangle and keeping minimize/unminimize at full framerate.
+        // Keep application blur active during Magic Lamp minimize/unminimize animations and
+        // reconcile visibility cleanly once the effect detaches.
         const attach_magic_lamp_watcher = (window_actor, meta_window) => {
             if (!meta_window?.blur_actor)
                 return false;
@@ -88,7 +88,7 @@ export const ApplicationsBlur = class ApplicationsBlur {
                 ?? window_actor.get_effect('unminimize-magic-lamp-effect');
             if (!effect)
                 return false;
-            meta_window.blur_actor.hide();
+            this.reconcile_window_visibility(meta_window);
             const id = effect.connect('notify::actor', () => {
                 if (!effect.get_actor()) {
                     effect.disconnect(id);
@@ -464,7 +464,12 @@ export const ApplicationsBlur = class ApplicationsBlur {
             && meta_window === this.focused_window;
         const is_fullscreen = this.settings.applications.UNBLUR_WHEN_FULLSCREEN
             && meta_window.fullscreen;
+        const in_magic_lamp = Boolean(
+            window_actor?.get_effect('minimize-magic-lamp-effect')
+            || window_actor?.get_effect('unminimize-magic-lamp-effect')
+        );
         const visible_for_blur = meta_window.showing_on_its_workspace()
+            || in_magic_lamp
             || (this.settings.applications.BLUR_ON_OVERVIEW && this.overview_visible);
         const show_blur = visible_for_blur
             && !is_focused
