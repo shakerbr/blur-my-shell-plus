@@ -1,0 +1,122 @@
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+
+const CSS_FILENAME = 'bms-transparent-bg.css';
+const IMPORT_MARKER = '/* blur-my-shell-plus */';
+const IMPORT_LINE = `@import '${CSS_FILENAME}'; ${IMPORT_MARKER}`;
+const TEXT_DECODER = new TextDecoder();
+const TEXT_ENCODER = new TextEncoder();
+
+function gtk4Css(alpha) {
+    const a = alpha.toFixed(2);
+    return `/* Managed by Blur my Shell Plus — do not edit manually */
+window.background { background-color: alpha(@window_bg_color, ${a}); }
+
+headerbar, .sidebar-pane, .navigation-sidebar, .content-pane { background-color: transparent; }
+
+/* Keep menus/popovers readable and remove outer box */
+popover.background { background-color: transparent; }
+popover > contents { background-color: alpha(@popover_bg_color, ${a}); }
+`;
+}
+
+function gtk3Css(alpha) {
+    const a = alpha.toFixed(2);
+    return `/* Managed by Blur my Shell Plus — do not edit manually */
+window.background:not(.popup) { background-color: alpha(@theme_bg_color, ${a}); }
+
+headerbar, .titlebar, .sidebar { background-color: transparent; }
+
+/* Keep menus readable */
+window.popup, menu, .popup decoration { background-color: alpha(@theme_bg_color, ${a}); }
+`;
+}
+
+function writeText(path, text) {
+    const file = Gio.File.new_for_path(path);
+    const parent = file.get_parent();
+    if (parent && !parent.query_exists(null))
+        parent.make_directory_with_parents(null);
+    file.replace_contents(
+        TEXT_ENCODER.encode(text),
+        null,
+        false,
+        Gio.FileCreateFlags.NONE,
+        null
+    );
+}
+
+function readText(path) {
+    const file = Gio.File.new_for_path(path);
+    if (!file.query_exists(null))
+        return '';
+    const [, bytes] = file.load_contents(null);
+    return TEXT_DECODER.decode(bytes);
+}
+
+function ensureImport(gtkCssPath) {
+    const content = readText(gtkCssPath);
+    if (content.includes(IMPORT_MARKER) || content.includes(CSS_FILENAME))
+        return;
+    const prefix = content.length > 0 && !content.endsWith('\n') ? '\n' : '';
+    writeText(gtkCssPath, `${content}${prefix}${IMPORT_LINE}\n`);
+}
+
+function removeImport(gtkCssPath) {
+    const file = Gio.File.new_for_path(gtkCssPath);
+    if (!file.query_exists(null))
+        return;
+    const lines = readText(gtkCssPath).split('\n');
+    const filtered = lines.filter(line => !line.includes(IMPORT_MARKER) && !line.includes(CSS_FILENAME));
+    if (filtered.length !== lines.length)
+        writeText(gtkCssPath, filtered.join('\n'));
+}
+
+function grantFlatpakAccess() {
+    if (!GLib.find_program_in_path('flatpak'))
+        return;
+    try {
+        Gio.Subprocess.new(
+            ['flatpak', 'override', '--user', '--filesystem=xdg-config/gtk-4.0:ro', '--filesystem=xdg-config/gtk-3.0:ro'],
+            Gio.SubprocessFlags.NONE
+        );
+    } catch (_) {
+        // Ignore if flatpak is unavailable in sandboxed environments
+    }
+}
+
+export function apply_gtk_transparency(opacity = 0.75) {
+    const alpha = Math.max(0.3, Math.min(1.0, Number(opacity) || 0.75));
+    const configDir = GLib.get_user_config_dir();
+
+    const gtk4Dir = GLib.build_filenamev([configDir, 'gtk-4.0']);
+    writeText(GLib.build_filenamev([gtk4Dir, CSS_FILENAME]), gtk4Css(alpha));
+    ensureImport(GLib.build_filenamev([gtk4Dir, 'gtk.css']));
+
+    const gtk3Dir = GLib.build_filenamev([configDir, 'gtk-3.0']);
+    writeText(GLib.build_filenamev([gtk3Dir, CSS_FILENAME]), gtk3Css(alpha));
+    ensureImport(GLib.build_filenamev([gtk3Dir, 'gtk.css']));
+
+    grantFlatpakAccess();
+}
+
+export function remove_gtk_transparency() {
+    const configDir = GLib.get_user_config_dir();
+    for (const ver of ['gtk-4.0', 'gtk-3.0']) {
+        const dir = GLib.build_filenamev([configDir, ver]);
+        removeImport(GLib.build_filenamev([dir, 'gtk.css']));
+        const cssFile = Gio.File.new_for_path(GLib.build_filenamev([dir, CSS_FILENAME]));
+        if (cssFile.query_exists(null)) {
+            try {
+                cssFile.delete(null);
+            } catch (_) {}
+        }
+    }
+}
+
+export function sync_gtk_transparency(enabled, opacity) {
+    if (enabled)
+        apply_gtk_transparency(opacity);
+    else
+        remove_gtk_transparency();
+}

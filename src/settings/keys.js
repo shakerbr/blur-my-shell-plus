@@ -81,6 +81,8 @@ export const KEYS = [
             { type: Type.B, name: "dynamic-opacity" },
             { type: Type.B, name: "blur-on-overview" },
             { type: Type.B, name: "unblur-when-fullscreen" },
+            { type: Type.B, name: "gtk-transparent-bg" },
+            { type: Type.D, name: "gtk-transparent-bg-opacity" },
             { type: Type.B, name: "blur-menus" },
             { type: Type.I, name: "menu-corner-radius" },
             { type: Type.B, name: "enable-all" },

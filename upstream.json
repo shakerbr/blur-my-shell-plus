@@ -1,0 +1,41 @@
+{
+  "shell_version": "51",
+  "upstreams": [
+    {
+      "id": "blur-my-shell",
+      "name": "Blur my Shell",
+      "uuid": "blur-my-shell@aunetx",
+      "github": "aunetx/blur-my-shell",
+      "pinned_ego_version": 78,
+      "pinned_tag": "v78",
+      "notes": "Core blur pipelines, overview, panel, applications, dock, lockscreen, popups"
+    },
+    {
+      "id": "rounded-window-corners-native",
+      "name": "Rounded Window Corners Native",
+      "uuid": "rounded-window-corners@ztrahmet.github.io",
+      "github": "ztrahmet/rounded-window-corners",
+      "pinned_ego_version": 9,
+      "pinned_tag": "51.2",
+      "notes": "MetaSurfaceActor rounding, sharp windows, toolkit probe, border removal"
+    },
+    {
+      "id": "compiz-windows-effect",
+      "name": "Compiz windows effect",
+      "uuid": "compiz-windows-effect@hermes83.github.com",
+      "github": "hermes83/compiz-windows-effect",
+      "pinned_ego_version": 33,
+      "pinned_tag": null,
+      "notes": "Wobbly windows + resize deformation (coupled with GPU Bezier backdrop shader)"
+    },
+    {
+      "id": "compiz-alike-magic-lamp-effect",
+      "name": "Compiz alike magic lamp effect",
+      "uuid": "compiz-alike-magic-lamp-effect@hermes83.github.com",
+      "github": "hermes83/compiz-alike-magic-lamp-effect",
+      "pinned_ego_version": 25,
+      "pinned_tag": null,
+      "notes": "Magic Lamp minimize/unminimize deformation (coupled with live deformation blur)"
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <path d="M2 2.5h12c0 4-3.8 5.2-4.6 10.5H6.6C5.8 7.7 2 6.5 2 2.5Z"
-        fill="none" stroke="#2e3436" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M5.5 14.5h5"
-        fill="none" stroke="#2e3436" stroke-width="1.8" stroke-linecap="round"/>
+  <!-- Subtle glass fill inside funnel -->
+  <path d="M2 2h12c0 3.8-3.6 5.2-4.6 10.5H6.6C5.6 7.2 2 5.8 2 2Z" fill="currentColor" opacity="0.18"/>
+  <!-- Crisp 1px funneling window outline -->
+  <path d="M2.5 1h11A1.5 1.5 0 0 1 15 2.5c0 3.9-3.7 5.4-4.7 10.5H5.7C4.7 7.9 1 6.4 1 2.5A1.5 1.5 0 0 1 2.5 1Zm0 1a.5.5 0 0 0-.5.5c0 3.2 3.3 4.6 4.4 9.5h3.2c1.1-4.9 4.4-6.3 4.4-9.5a.5.5 0 0 0-.5-.5Z" fill="currentColor" fill-rule="evenodd"/>
+  <!-- Dock target pill -->
+  <rect x="4" y="14" width="8" height="1.2" rx="0.6" fill="currentColor"/>
 </svg>

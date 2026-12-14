@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.0 (2026-12-14)
+
+- **Built-in GTK Transparent Background Manager:** Added a toggleable **GTK Transparent Background** section under **Applications** (`gtk-transparent-bg`, default `false`, plus `gtk-transparent-bg-opacity` `0.30 – 1.00`) that non-destructively manages `bms-transparent-bg.css` in `~/.config/gtk-3.0/` and `~/.config/gtk-4.0/` (background/popover opacity only, never touching window decorations) and grants Flatpak read-only access. When turned off, GTK apps fall back to standard BMS opacity fading.
+- **Frameless Native Symbolic Icons:** Refined the bespoke 16×16 symbolic SVG icons for **Rounded Window Corners**, **Wobbly Windows**, and **Magic Lamp** to match BMS's `1px` `currentColor` style with a subtle glass fill.
+- **Automated Upstream Version Tracking:** Added `upstream.json`, `scripts/check-upstream.py`, and a weekly GitHub Actions workflow (`.github/workflows/upstream-check.yml`) that checks GNOME Extensions (EGO) and GitHub releases for all 4 upstream extensions and opens/updates a tracking issue whenever a new upstream version drops.
+
 ## v1.1.0 (2026-12-14)
 
 - **Baked Compiz-alike Magic Lamp Effect (`v25`) + Live Deformation-Aware Blur:** Integrated `compiz-alike-magic-lamp-effect` directly into Blur my Shell Plus (`components/magic_lamp/`, `preferences/magic_lamp/`), preserving existing `dconf` settings and hooking Magic Lamp into `render/backdrop/deformation.js` so window blur follows the funnel live during minimize/unminimize.

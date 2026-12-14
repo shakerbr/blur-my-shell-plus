@@ -111,8 +111,13 @@ Licensed under **GPL-3.0-or-later** ([`LICENSE`](LICENSE)). See [`CHANGELOG.md`]
 | Upstream Extension | Author | Base Version | License |
 | :--- | :--- | :---: | :---: |
 | [Blur my Shell](https://github.com/aunetx/blur-my-shell) (`blur-my-shell@aunetx`) | aunetx | v78 | GPL-3.0-or-later |
-| [Rounded Window Corners Native](https://github.com/ztrahmet/rounded-window-corners-native) (`rounded-window-corners@ztrahmet.github.io`) | Ahmet Öztürk | v9 (`51.2`) | GPL-3.0-or-later |
+| [Rounded Window Corners Native](https://github.com/ztrahmet/rounded-window-corners) (`rounded-window-corners@ztrahmet.github.io`) | Ahmet Öztürk | v9 (`51.2`) | GPL-3.0-or-later |
 | [Compiz windows effect](https://github.com/hermes83/compiz-windows-effect) (`compiz-windows-effect@hermes83.github.io`) | Mauro Pepe | v33 | GPL-3.0-or-later |
 
 - Unmodified compiled UI/translation assets (`src/resources.gresource` and `src/locale/*/LC_MESSAGES/blur-my-shell@aunetx.mo`) come directly from upstream [Blur my Shell v78](https://github.com/aunetx/blur-my-shell), where their `.ui` and `.po` sources are hosted.
 - All original copyright headers and GPL-3.0-or-later notices are preserved.
+
+
+## Tracking Upstream Extensions
+
+Run `python3 scripts/check-upstream.py` anytime (or let the weekly **Upstream Version Check** GitHub Actions workflow run every Monday) to compare [`upstream.json`](upstream.json) against the latest GNOME Extensions (EGO) and GitHub releases for all 4 upstream projects.

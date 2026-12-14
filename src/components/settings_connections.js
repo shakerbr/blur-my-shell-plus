@@ -171,6 +171,9 @@ export function connect_component_settings(extension) {
         applications,
         () => applications.update_fullscreen_status()
     ));
+    ['GTK_TRANSPARENT_BG', 'GTK_TRANSPARENT_BG_OPACITY'].forEach(property =>
+        connect(settings.applications, property, () => applications.sync_gtk_css())
+    );
     connect(settings.applications, 'BLUR_MENUS', when_enabled(
         applications,
         () => applications.update_menus()

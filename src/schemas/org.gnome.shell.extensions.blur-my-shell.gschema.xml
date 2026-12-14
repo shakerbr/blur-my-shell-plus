@@ -539,6 +539,16 @@
             <default>false</default>
             <summary>Whether or not to unblur applications when they are fullscreen</summary>
         </key>
+        <!-- GTK TRANSPARENT BACKGROUND -->
+        <key type="b" name="gtk-transparent-bg">
+            <default>false</default>
+            <summary>Whether to manage GTK3/GTK4 transparent background CSS automatically</summary>
+        </key>
+        <key type="d" name="gtk-transparent-bg-opacity">
+            <range min="0.30" max="1.00"/>
+            <default>0.75</default>
+            <summary>Background opacity for managed GTK3/GTK4 transparent background CSS</summary>
+        </key>
         <!-- BLUR MENUS -->
         <key type="b" name="blur-menus">
             <default>false</default>

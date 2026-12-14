@@ -1,5 +1,6 @@
 import Adw from 'gi://Adw';
 import GObject from 'gi://GObject';
+import Gtk from 'gi://Gtk';
 
 import { ui_template } from '../resources.js';
 import { bind_settings } from '../bind_settings.js';
@@ -92,6 +93,47 @@ export const Applications = GObject.registerClass({
             this.remove_all_windows();
             this.add_windows_from_settings();
         });
+
+        this._add_gtk_transparency_group();
+    }
+
+    _add_gtk_transparency_group() {
+        const group = new Adw.PreferencesGroup({
+            title: 'GTK Transparent Background',
+            description: 'Manages bms-transparent-bg.css in ~/.config/gtk-3.0 and gtk-4.0 (background opacity only, without touching window decorations). Newly opened GTK apps pick up changes.',
+        });
+
+        const toggle = new Adw.SwitchRow({
+            title: 'Enable GTK transparent background CSS',
+            subtitle: 'Keeps GTK3/GTK4 text and icons 100% crisp while letting blur show through',
+        });
+
+        const opacityRow = new Adw.SpinRow({
+            title: 'GTK background opacity',
+            subtitle: 'Alpha value applied to window and popover backgrounds (0.30 – 1.00)',
+            digits: 2,
+            adjustment: new Gtk.Adjustment({
+                lower: 0.30,
+                upper: 1.00,
+                step_increment: 0.05,
+                page_increment: 0.10,
+                value: this.preferences.applications.GTK_TRANSPARENT_BG_OPACITY,
+            }),
+        });
+
+        bind_settings(this.preferences.applications, [
+            ['gtk-transparent-bg', toggle, 'active'],
+            ['gtk-transparent-bg-opacity', opacityRow, 'value'],
+        ]);
+
+        toggle.bind_property(
+            'active', opacityRow, 'visible',
+            GObject.BindingFlags.SYNC_CREATE
+        );
+
+        group.add(toggle);
+        group.add(opacityRow);
+        this.add(group);
     }
 
     add_windows_from_settings() {

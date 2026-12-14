@@ -14,6 +14,7 @@ import { WindowRules } from './window_rules.js';
 import { BLUR_ACTOR_NAME, WindowOpacity } from './window_opacity.js';
 import { compute_scale, place_dynamic_blur, place_static_blur } from './window_geometry.js';
 import { finish_preview_fade } from './overview_drag.js';
+import { sync_gtk_transparency } from './gtk_transparency.js';
 
 export const ApplicationsBlur = class ApplicationsBlur {
     constructor(connections, settings, effects_manager) {
@@ -26,7 +27,7 @@ export const ApplicationsBlur = class ApplicationsBlur {
 
         this.rules = new WindowRules(settings);
         this.menus = new ApplicationMenus(settings, effects_manager, this.rules);
-        this.window_opacity = new WindowOpacity();
+        this.window_opacity = new WindowOpacity(settings);
         this.enabled = false;
 
         this.service = new ApplicationsService;
@@ -78,6 +79,8 @@ export const ApplicationsBlur = class ApplicationsBlur {
         );
 
         this.connect_to_overview();
+        if (this.settings.applications.GTK_TRANSPARENT_BG)
+            this.sync_gtk_css();
 
         // Keep application blur active during Magic Lamp minimize/unminimize animations and
         // reconcile visibility cleanly once the effect detaches.
@@ -496,6 +499,16 @@ export const ApplicationsBlur = class ApplicationsBlur {
     }
 
     update_fullscreen_status() {
+        this.meta_windows.forEach(
+            meta_window => this.reconcile_window_visibility(meta_window)
+        );
+    }
+
+    sync_gtk_css() {
+        sync_gtk_transparency(
+            this.settings.applications.GTK_TRANSPARENT_BG,
+            this.settings.applications.GTK_TRANSPARENT_BG_OPACITY
+        );
         this.meta_windows.forEach(
             meta_window => this.reconcile_window_visibility(meta_window)
         );
