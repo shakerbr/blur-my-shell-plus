@@ -152,7 +152,8 @@ export class WindowOpacity {
         return result;
     }
 
-    constructor() {
+    constructor(settings = null) {
+        this.settings = settings;
         this.originals = new WeakMap();
         this.gtk_cache = new WeakMap();
     }
@@ -163,7 +164,7 @@ export class WindowOpacity {
         if (!window_actor)
             return;
 
-        if (opacity !== 255 && this._is_gtk(window_actor))
+        if (opacity !== 255 && this.settings?.applications?.GTK_TRANSPARENT_BG && this._is_gtk(window_actor))
             opacity = 255;
 
         let originals = this.originals.get(window_actor);
