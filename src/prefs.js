@@ -14,6 +14,7 @@ import { ShellPage } from './preferences/pages/shell/index.js';
 import { Applications } from './preferences/pages/applications.js';
 import { Pipelines } from './preferences/pages/pipelines/index.js';
 import { COMPIZ_SCHEMA } from './components/compiz_effect/settings_data.js';
+import { MAGIC_LAMP_SCHEMA } from './components/magic_lamp/settings_data.js';
 
 import './preferences/widgets/pipeline_choose_row.js';
 
@@ -42,7 +43,8 @@ export default class BlurMyShellPreferences extends ExtensionPreferences {
 
         const rc_settings = this.getSettings('org.gnome.shell.extensions.rounded-window-corners-native');
         window.add(new ShellPage(preferences, pipelines_manager, pipelines_page, window, rc_settings,
-            this.getSettings(COMPIZ_SCHEMA)));
+            this.getSettings(COMPIZ_SCHEMA),
+            this.getSettings(MAGIC_LAMP_SCHEMA)));
         window.add(applications_page);
         window.add(pipelines_page);
         window.set_default_size(640, 840);

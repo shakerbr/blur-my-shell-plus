@@ -4,7 +4,7 @@
 
 # Blur my Shell Plus
 
-**Unified GNOME Shell extension combining dynamic application blur, sharp rounded window corners, and wobbly windows—working together seamlessly on Wayland.**
+**Unified GNOME Shell extension combining dynamic application blur, sharp rounded window corners, wobbly windows, and Magic Lamp—working together seamlessly on Wayland.**
 
 [![CI](https://img.shields.io/github/actions/workflow/status/shakerbr/blur-my-shell-plus/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/shakerbr/blur-my-shell-plus/actions/workflows/ci.yml)
 [![GNOME Shell](https://img.shields.io/badge/GNOME%20Shell-46%20%E2%80%93%2051-4A86CF?style=for-the-badge&logo=gnome&logoColor=white)](https://extensions.gnome.org/)
@@ -42,7 +42,7 @@ Meta.WindowActor  <── Compiz WobblyEffect (Clutter.DeformEffect, optional)
 | :--- | :--- |
 | **Baked Rounded Window Corners Native (`v9 / 51.2`)** | Targets `MetaSurfaceActor` directly so BMS's blur widget stays outside the offscreen FBO. Sharp rounded corners + live dynamic blur in Normal view, Overview, and maximized libadwaita apps. Auto-syncs `corner-radius` and `round-maximized` with BMS Applications. Nested inside BMS's **Shell** tab with a live switch. |
 | **Baked Compiz Wobbly Windows (`v33`) + GPU Bezier Blur** | Expands backdrop capture dynamically during wobbles and evaluates the exact 4×4 bicubic Bezier patch **per pixel** inside a cached `Cogl.Snippet` (`TEXTURE_LOOKUP`) on a single quad—smooth in both horizontal and vertical movement with zero banding. Copies full capture immediately on FBO clear/resize (fixing late blur adaptation on unfullscreen/unmaximize). |
-| **Magic Lamp Blur Sync** | Automatically detects `compiz-alike-magic-lamp-effect`, hides window blur cleanly during minimize/unminimize animations, and restores it via `notify::actor`. |
+| **Baked Compiz Magic Lamp (`v25`) + Blur Sync** | Built-in `compiz-alike-magic-lamp-effect` minimize/unminimize animations, automatically hiding window blur during flight and restoring it cleanly via `notify::actor`. Nested inside BMS's **Shell** tab with a live switch. |
 | **Panel Gradient Proximity Toggle (`gradient-panel-invert`)** | Adds **Invert gradient on proximity** under **Shell → Panel** so `.gradient-panel` / `.gradient-panel-reverse` applies when a window is *near* the panel (with blur) instead of when away. |
 | **GTK-Aware Window Opacity (`BMS-GTK-PATCH v2`)** | Detects native GTK3/GTK4 and Flatpak GTK apps so they use real CSS background transparency (100% crisp text & icons) while non-GTK apps (Chromium, Electron, Firefox, Qt, etc.) use BMS's opacity fade. |
 | **Extension Popup Blur Opt-In** | Supports `bms-popup-blur-target` with live themed corner radius (works seamlessly with [Floating App Grid](https://github.com/shakerbr/floating-app-grid)). |

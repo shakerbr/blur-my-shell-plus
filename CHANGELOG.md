@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.1.0 (2026-12-14)
+
+- **Baked Compiz-alike Magic Lamp Effect (`v25`):** Integrated `compiz-alike-magic-lamp-effect` directly into Blur my Shell Plus (`components/magic_lamp/`, `preferences/magic_lamp/`), preserving existing `dconf` settings and adding a **Magic Lamp** row with a live on/off toggle under the **Shell** tab.
+- **`install.sh`:** Automatically disables standalone `compiz-alike-magic-lamp-effect@hermes83.github.com` when installing.
+
 ## v1.0.0 (2026-12-13)
 
 Initial standalone release of **Blur my Shell Plus** (`blur-my-shell-plus@shakerbr`), unifying:

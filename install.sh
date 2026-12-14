@@ -8,6 +8,7 @@ CONFLICTS=(
     "blur-my-shell@aunetx"
     "rounded-window-corners@ztrahmet.github.io"
     "compiz-windows-effect@hermes83.github.com"
+    "compiz-alike-magic-lamp-effect@hermes83.github.com"
 )
 
 INSTALL_GTK_CSS=false

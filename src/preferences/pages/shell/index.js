@@ -17,6 +17,7 @@ import { AppsPage as RoundedAppsPage } from '../../rounded_corners/appsPage.js';
 import { AppStylesPage as RoundedAppStylesPage } from '../../rounded_corners/appStylesPage.js';
 import { GeneralStyle as RoundedGeneralStyle } from '../../rounded_corners/styleGroups.js';
 import { CompizPage } from '../../compiz_effect/page.js';
+import { MagicLampPage } from '../../magic_lamp/page.js';
 
 import '../../widgets/component_row.js';
 
@@ -37,7 +38,7 @@ export const ShellPage = GObject.registerClass({
         'coverflow_alt_tab_row'
     ],
 }, class ShellPage extends Adw.PreferencesPage {
-    constructor(preferences, pipelines_manager, pipelines_page, window, rc_settings = null, compiz_settings = null) {
+    constructor(preferences, pipelines_manager, pipelines_page, window, rc_settings = null, compiz_settings = null, magic_lamp_settings = null) {
         super({});
 
         this._window = window;
@@ -81,6 +82,8 @@ export const ShellPage = GObject.registerClass({
             this._add_rounded_corners_row(rc_settings);
         if (compiz_settings)
             this._add_compiz_row(compiz_settings);
+        if (magic_lamp_settings)
+            this._add_magic_lamp_row(magic_lamp_settings);
     }
 
     _add_toggle_subpage_row(title, subtitle, gsettings, create_page) {
@@ -106,6 +109,15 @@ export const ShellPage = GObject.registerClass({
             'Compiz windows effect, with a blur that follows the wobble',
             compiz_settings,
             () => new CompizPage(compiz_settings)
+        );
+    }
+
+    _add_magic_lamp_row(magic_lamp_settings) {
+        this._add_toggle_subpage_row(
+            'Magic Lamp',
+            'Compiz-alike minimize/unminimize animation, synced with window blur',
+            magic_lamp_settings,
+            () => new MagicLampPage(magic_lamp_settings)
         );
     }
 
