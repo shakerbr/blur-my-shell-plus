@@ -108,6 +108,35 @@ export class WindowOpacity {
         }
     }
 
+    _window_ids(window_actor) {
+        const win = window_actor?.meta_window;
+        if (!win)
+            return [];
+        const wm_class = (win.get_wm_class?.() ?? '').toLowerCase();
+        const wm_instance = (win.get_wm_class_instance?.() ?? '').toLowerCase();
+        const gtk_app_id = (win.get_gtk_application_id?.() ?? '').toLowerCase();
+        const sandbox_id = (win.get_sandboxed_app_id?.() ?? '').toLowerCase();
+        return [...new Set([wm_class, wm_instance, gtk_app_id, sandbox_id].filter(Boolean))];
+    }
+
+    _is_native_transparent(window_actor) {
+        if (this.native_cache.has(window_actor))
+            return this.native_cache.get(window_actor);
+
+        const configured = (this.settings?.applications?.NATIVE_TRANSPARENT_APPS ?? [])
+            .map(entry => entry.trim().toLowerCase())
+            .filter(Boolean);
+        if (configured.length === 0) {
+            this.native_cache.set(window_actor, false);
+            return false;
+        }
+
+        const ids = this._window_ids(window_actor);
+        const matched = ids.some(id => configured.includes(id));
+        this.native_cache.set(window_actor, matched);
+        return matched;
+    }
+
     _is_gtk(window_actor) {
         if (this.gtk_cache.has(window_actor))
             return this.gtk_cache.get(window_actor);
@@ -117,11 +146,10 @@ export class WindowOpacity {
             return false;
 
         const wm_class = (win.get_wm_class?.() ?? '').toLowerCase();
-        const wm_instance = (win.get_wm_class_instance?.() ?? '').toLowerCase();
         const gtk_app_id = (win.get_gtk_application_id?.() ?? '').toLowerCase();
         const raw_sandbox_id = win.get_sandboxed_app_id?.() ?? '';
         const sandbox_id = raw_sandbox_id.toLowerCase();
-        const ids = [...new Set([wm_class, wm_instance, gtk_app_id, sandbox_id].filter(Boolean))];
+        const ids = this._window_ids(window_actor);
 
         let result, reason;
 
@@ -156,6 +184,7 @@ export class WindowOpacity {
         this.settings = settings;
         this.originals = new WeakMap();
         this.gtk_cache = new WeakMap();
+        this.native_cache = new WeakMap();
     }
 
     /// A window has no actor before it is mapped and after it is unmanaged, and then nothing is shown
@@ -164,7 +193,13 @@ export class WindowOpacity {
         if (!window_actor)
             return;
 
-        if (opacity !== 255 && this.settings?.applications?.GTK_TRANSPARENT_BG && this._is_gtk(window_actor))
+        if (
+            opacity !== 255
+            && (
+                this._is_native_transparent(window_actor)
+                || (this.settings?.applications?.GTK_TRANSPARENT_BG && this._is_gtk(window_actor))
+            )
+        )
             opacity = 255;
 
         let originals = this.originals.get(window_actor);
@@ -208,8 +243,14 @@ export class WindowOpacity {
             this.originals.delete(window_actor);
     }
 
+    clear_gtk_cache() {
+        this.gtk_cache = new WeakMap();
+        this.native_cache = new WeakMap();
+    }
+
     clear() {
         this.originals = new WeakMap();
         this.gtk_cache = new WeakMap();
+        this.native_cache = new WeakMap();
     }
 }

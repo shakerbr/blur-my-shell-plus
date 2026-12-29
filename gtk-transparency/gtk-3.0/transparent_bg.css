@@ -1,6 +1,12 @@
 window.background:not(.popup) { background-color: alpha(@theme_bg_color, 0.75); }
 
-headerbar, .titlebar, .sidebar { background-color: transparent; }
+headerbar, .titlebar, .sidebar { background-image: none; background-color: transparent; }
 
-/* keep menus solid */
-window.popup, menu, .popup decoration { background-color: alpha(@theme_bg_color, 0.75); }
+/* keep menus and popovers readable */
+window.popup, menu, popover.background, .popup decoration { background-image: none; background-color: alpha(@theme_bg_color, 0.75); }
+
+/* Chromium/Electron GTK3 mode: keep scraped UI colors opaque, clear CSD corner backing,
+   and frost the tab strip uniformly */
+window.background.chromium:not(.popup) { background-color: @theme_bg_color; }
+window.background.csd.chromium, window.background.csd.chromium decoration.chromium { background-color: transparent; background-image: none; }
+window.background.csd.chromium headerbar.titlebar.chromium { background-image: none; background-color: alpha(@theme_bg_color, 0.75); }

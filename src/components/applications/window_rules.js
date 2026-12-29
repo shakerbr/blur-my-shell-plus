@@ -8,10 +8,13 @@ const BLURRED_FRAME_TYPES = [
     Meta.FrameType.UTILITY,
 ];
 
-// GTK popovers and the menus of other Wayland clients
+// GTK popovers and the menus/popups of Wayland clients (including Chromium/Electron xdg_popups)
 const POPUP_WINDOW_TYPES = [
+    Meta.WindowType.MENU,
     Meta.WindowType.DROPDOWN_MENU,
     Meta.WindowType.POPUP_MENU,
+    Meta.WindowType.COMBO,
+    Meta.WindowType.OVERRIDE_OTHER,
 ];
 
 const TITLE_PREFIX = 'title:';

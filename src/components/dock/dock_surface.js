@@ -6,13 +6,17 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { Connections } from '../../conveniences/connections.js';
 import { get_dock_corners, has_valid_allocation, resolve_dock_target } from './dock_targets.js';
 import { get_component_style, get_pipeline_id } from '../../conveniences/style.js';
+import { static_dock_pipeline } from './static_pipeline.js';
 import { queue_after_laters } from './stage_update.js';
 
 const DASH_STYLES = [
-    "transparent-dash",
     "light-dash",
     "dark-dash"
 ];
+
+const BORDERLESS_STYLE = 'borderless-dash';
+const TINTED_STYLE = 'bms-dash-tinted';
+const BORDER_OVERRIDE = ' border-color: transparent /* bms-dock-border */ !important;';
 
 const GEOMETRY_SIGNALS = [
     'notify::allocation',
@@ -27,6 +31,14 @@ const GEOMETRY_SIGNALS = [
     'notify::mapped',
 ];
 
+
+function dock_border_style(style, hidden) {
+    if (!style?.includes('border-color:'))
+        return style;
+
+    const original = style.replace(BORDER_OVERRIDE, '');
+    return hidden ? original + BORDER_OVERRIDE : original;
+}
 
 /// This type of object is created for every dash found, and talks to the main
 /// DashBlur thanks to signals.
@@ -53,7 +65,7 @@ export class DockSurface {
             this.connections.connect(this.dash_background, GEOMETRY_SIGNALS, schedule_update);
         this.connections.connect(
             dash_container,
-            [...GEOMETRY_SIGNALS, 'notify::style-class-name'],
+            [...GEOMETRY_SIGNALS, 'notify::style-class'],
             schedule_update
         );
         // DTD briefly clears its inline style to read the theme colors
@@ -61,8 +73,13 @@ export class DockSurface {
         this.connections.connect(this.dash_background, 'style-changed', schedule_update);
         this.connections.connect(St.ThemeContext.get_for_stage(global.stage),
             'notify::scale-factor', schedule_update);
-        if (this.theme_manager)
-            this.connections.connect(this.theme_manager, 'updated', schedule_update);
+        if (this.theme_manager) {
+            this.connections.connect(this.theme_manager, 'updated', () => {
+                if (this.dash_background.has_style_class_name(BORDERLESS_STYLE))
+                    this.set_dock_border_hidden(true);
+                schedule_update();
+            });
+        }
         if (target.slider)
             this.connections.connect(
                 target.slider,
@@ -92,12 +109,11 @@ export class DockSurface {
         this.update_visibility();
     }
 
-    set_blur({ background, background_group, bg_manager, pipeline, rounded_pipeline, corner_settings }) {
+    set_blur({ background, background_group, bg_manager, pipeline, corner_settings }) {
         this.background = background;
         this.background_group = background_group;
         this.bg_manager = bg_manager;
         this.pipeline = pipeline;
-        this.rounded_pipeline = rounded_pipeline;
         this.corner_settings = corner_settings;
         this.stop_parent_caching();
 
@@ -160,14 +176,20 @@ export class DockSurface {
             this.settings.dash_to_dock.STYLE_DASH_TO_DOCK,
             DASH_STYLES
         );
-
         const style = DASH_STYLES[style_index];
 
         // Dash to Dock owns its style class list. Replacing it removes the
         // extension's layout and border-radius rules. Add Blur My Shell's
         // visual modifier alongside the native classes instead.
-        if (style)
-            this.get_styled_actors().forEach(actor => actor.add_style_class_name(style));
+        for (const actor of this.get_styled_actors()) {
+            if (style) {
+                actor.add_style_class_name(style);
+                if (this.settings.dash_to_dock.TINT_BACKGROUND)
+                    actor.add_style_class_name(TINTED_STYLE);
+            }
+            if (actor === this.dash_background && !this.settings.dash_to_dock.SHOW_BORDER)
+                actor.add_style_class_name(BORDERLESS_STYLE);
+        }
         this.refresh_dock_theme();
     }
 
@@ -176,10 +198,29 @@ export class DockSurface {
         this.refresh_dock_theme();
     }
 
+    set_dock_border_hidden(hidden) {
+        const transparency = this.theme_manager._transparency;
+        for (const key of ['_transparent_style', '_opaque_style']) {
+            if (transparency?.[key])
+                transparency[key] = dock_border_style(transparency[key], hidden);
+        }
+
+        const style = this.dash_background.get_style();
+        const updated = dock_border_style(style, hidden);
+        if (style !== updated)
+            this.dash_background.set_style(updated);
+    }
+
     remove_style_classes() {
-        this.get_styled_actors().forEach(actor =>
-            DASH_STYLES.forEach(style => actor.remove_style_class_name(style))
-        );
+        if (this.theme_manager && this.dash_background.has_style_class_name(BORDERLESS_STYLE))
+            this.set_dock_border_hidden(false);
+
+        for (const actor of this.get_styled_actors()) {
+            DASH_STYLES.forEach(style => actor.remove_style_class_name(style));
+            actor.remove_style_class_name(TINTED_STYLE);
+            if (actor === this.dash_background)
+                actor.remove_style_class_name(BORDERLESS_STYLE);
+        }
     }
 
     // Dash to Dock copies the background's top border to its open side as an inline style, which
@@ -196,16 +237,16 @@ export class DockSurface {
 
         this.connections.disconnect_all_for(this.background_group);
         this.restore_parent_caching();
-        this.rounded_pipeline?.destroy();
-        this.pipeline.destroy();
-        this.bg_manager.destroy();
+        if (this.pipeline) {
+            this.pipeline.destroy();
+            this.bg_manager.destroy();
+        }
         this.background_group.destroy();
 
         this.background = null;
         this.background_group = null;
         this.bg_manager = null;
         this.pipeline = null;
-        this.rounded_pipeline = null;
         this.corner_settings = null;
     }
 
@@ -230,8 +271,15 @@ export class DockSurface {
     }
 
     update_pipeline() {
-        this.pipeline?.change_pipeline_to(get_pipeline_id(this.settings.dash_to_dock));
-        this.rounded_pipeline?.update();
+        if (!this.background)
+            return;
+
+        if (this.pipeline) {
+            this.pipeline.change_pipeline_to(get_pipeline_id(this.settings.dash_to_dock));
+        } else {
+            const { pipelineId, tint } = static_dock_pipeline(this.settings);
+            this.background.setPipeline(pipelineId, tint);
+        }
     }
 
     update_corner_radius() {
@@ -240,10 +288,10 @@ export class DockSurface {
             return;
 
         Object.assign(this.corner_settings, { radius, corners });
-        if (this.rounded_pipeline)
-            this.rounded_pipeline.update();
+        if (this.pipeline)
+            this.pipeline.set_corner_radius(radius);
         else
-            this.pipeline?.set_corner_radius(radius);
+            this.background.updateCorners();
     }
 
     update_visibility() {
@@ -289,8 +337,10 @@ export class DockSurface {
                 // no return here, so we can position and clip the replacement before the next paint
             }
 
+            // same as the dynamic blur: a hidden group has no allocation, so its position isn't a
+            // number yet, and Clutter would never allocate a blur moved to a NaN position
             let dash_box = this.get_dash_position(monitor);
-            if (!dash_box)
+            if (!dash_box || !Object.values(dash_box).every(Number.isFinite))
                 return;
 
             const clip_x = Math.floor(dash_box.clip_x);

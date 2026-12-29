@@ -10,13 +10,19 @@ const TEXT_ENCODER = new TextEncoder();
 function gtk4Css(alpha) {
     const a = alpha.toFixed(2);
     return `/* Managed by Blur my Shell Plus — do not edit manually */
-window.background { background-color: alpha(@window_bg_color, ${a}); }
+window.background { background-color: alpha(var(--window-bg-color, @theme_bg_color), ${a}); }
 
-headerbar, .sidebar-pane, .navigation-sidebar, .content-pane { background-color: transparent; }
+headerbar, .sidebar-pane, .navigation-sidebar, .content-pane { background-image: none; background-color: transparent; }
 
-/* Keep menus/popovers readable and remove outer box */
+/* Keep menus/popovers readable in both libadwaita and plain GTK4 apps and remove outer box */
 popover.background { background-color: transparent; }
-popover > contents { background-color: alpha(@popover_bg_color, ${a}); }
+popover > contents, popover.background > contents { background-image: none; background-color: alpha(var(--popover-bg-color, @theme_bg_color), ${a}); }
+
+/* Chromium/Electron GTK mode: keep scraped UI colors opaque (fixing unblurred bubbles and
+   light/dark menu polarity), clear CSD corner backing, and frost the tab strip uniformly */
+window.background.chromium { background-color: var(--window-bg-color, @theme_bg_color); }
+window.background.csd.chromium { background-color: transparent; background-image: none; }
+window.background.csd.chromium headerbar.titlebar.chromium { background-image: none; background-color: alpha(var(--headerbar-bg-color, @theme_bg_color), ${a}); }
 `;
 }
 
@@ -25,10 +31,16 @@ function gtk3Css(alpha) {
     return `/* Managed by Blur my Shell Plus — do not edit manually */
 window.background:not(.popup) { background-color: alpha(@theme_bg_color, ${a}); }
 
-headerbar, .titlebar, .sidebar { background-color: transparent; }
+headerbar, .titlebar, .sidebar { background-image: none; background-color: transparent; }
 
-/* Keep menus readable */
-window.popup, menu, .popup decoration { background-color: alpha(@theme_bg_color, ${a}); }
+/* Keep menus and popovers readable */
+window.popup, menu, popover.background, .popup decoration { background-image: none; background-color: alpha(@theme_bg_color, ${a}); }
+
+/* Chromium/Electron GTK3 mode: keep scraped UI colors opaque, clear CSD corner backing,
+   and frost the tab strip uniformly */
+window.background.chromium:not(.popup) { background-color: @theme_bg_color; }
+window.background.csd.chromium, window.background.csd.chromium decoration.chromium { background-color: transparent; background-image: none; }
+window.background.csd.chromium headerbar.titlebar.chromium { background-image: none; background-color: alpha(@theme_bg_color, ${a}); }
 `;
 }
 

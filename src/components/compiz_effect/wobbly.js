@@ -29,7 +29,6 @@ import GObject from 'gi://GObject';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import { WobblyModel } from './wobbly_model.js';
-import { refresh_blur } from '../../render/backdrop/deformation.js';
 
 export class WobblyEffect extends Clutter.DeformEffect {
     static {
@@ -218,10 +217,6 @@ export class WobblyEffect extends Clutter.DeformEffect {
         this.wobblyModel.step((msec - this.msecOld) / this.SPEEDUP_FACTOR);
         this.msecOld = msec;
 
-        // [BMS] Snapshot the 16 Bezier control points in lockstep with `deformedObjects` so the
-        // backdrop shader evaluates the exact same frame as the mesh.
-        this._frameObjects = this.wobblyModel.objects.map(o => [o.x, o.y]);
-
         let x, y;
         for (y = this.Y_TILES; y >= 0 ; y--) {
             for (x = this.X_TILES; x >= 0 ; x--) {
@@ -264,82 +259,6 @@ export class WobblyEffect extends Clutter.DeformEffect {
         if ((this.newX === this.actorX && this.newY === this.actorY) || 'move' !== this.operationType) {
             this.invalidate();
         }
-
-        // [BMS] the blur is part of the texture the mesh bends, render it for this frame
-        refresh_blur(this.actor);
-    }
-
-    /// [BMS] Where the mesh draws the point resting at (x, y), in the actor's own coordinates.
-    /// The mesh is drawn from `deformedObjects`, which the timeline updates once per frame, so this
-    /// interpolates the same grid between its corners, as the mesh does, instead of using the model,
-    /// which moves in between.
-    _displace(x, y) {
-        const grid = this.deformedObjects;
-        if (!grid || !this.wobblyModel)
-            return [x, y];
-
-        const actor = this.get_actor();
-        const actorW = actor?.width > 0 ? actor.width : this.width;
-        const actorH = actor?.height > 0 ? actor.height : this.height;
-        const fx = Math.min(Math.max(x / actorW, 0), 1) * this.X_TILES;
-        const fy = Math.min(Math.max(y / actorH, 0), 1) * this.Y_TILES;
-        const x0 = Math.min(Math.floor(fx), this.X_TILES - 1);
-        const y0 = Math.min(Math.floor(fy), this.Y_TILES - 1);
-        const ax = fx - x0;
-        const ay = fy - y0;
-
-        const p00 = grid[y0][x0];
-        const p10 = grid[y0][x0 + 1];
-        const p01 = grid[y0 + 1][x0];
-        const p11 = grid[y0 + 1][x0 + 1];
-        const px = (p00[0] * (1 - ax) + p10[0] * ax) * (1 - ay) + (p01[0] * (1 - ax) + p11[0] * ax) * ay;
-        const py = (p00[1] * (1 - ax) + p10[1] * ax) * (1 - ay) + (p01[1] * (1 - ax) + p11[1] * ax) * ay;
-
-        const scaleX = actorW / this.width;
-        const scaleY = actorH / this.height;
-        return [(px + this.deltaX) * scaleX, (py + this.deltaY) * scaleY];
-    }
-
-    /// [BMS] Lets the blur of this window follow the mesh, see `render/backdrop/deformation.js`.
-    getDeformation() {
-        if (!this.wobblyModel || !this.initialized)
-            return null;
-
-        return {
-            map: (x, y) => this._displace(x, y),
-            controlPoints: () => {
-                const objs = this._frameObjects ?? this.wobblyModel?.objects?.map(o => [o.x, o.y]);
-                if (!objs || objs.length < 16)
-                    return null;
-                const actor = this.get_actor();
-                const actorW = actor?.width > 0 ? actor.width : this.width;
-                const actorH = actor?.height > 0 ? actor.height : this.height;
-                const scaleX = actorW / this.width;
-                const scaleY = actorH / this.height;
-                const xs = new Array(16);
-                const ys = new Array(16);
-                for (let k = 0; k < 16; k++) {
-                    xs[k] = (objs[k][0] + this.deltaX) * scaleX;
-                    ys[k] = (objs[k][1] + this.deltaY) * scaleY;
-                }
-                return { xs, ys, windowWidth: actorW, windowHeight: actorH };
-            },
-            span: () => {
-                const actor = this.get_actor();
-                const actorW = actor?.width > 0 ? actor.width : this.width;
-                const actorH = actor?.height > 0 ? actor.height : this.height;
-                let furthest = 0;
-                for (let j = 0; j <= 4; j++) {
-                    for (let i = 0; i <= 4; i++) {
-                        const x = i / 4 * actorW;
-                        const y = j / 4 * actorH;
-                        const [qx, qy] = this._displace(x, y);
-                        furthest = Math.max(furthest, Math.abs(qx - x), Math.abs(qy - y));
-                    }
-                }
-                return furthest;
-            },
-        };
     }
 
     vfunc_deform_vertex(w, h, v) {

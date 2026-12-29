@@ -31,8 +31,8 @@ Running **Blur my Shell**, **Rounded Window Corners Native**, **Compiz Windows E
 ```text
 Meta.WindowActor  <── Compiz WobblyEffect / MagicLampEffect (Clutter.DeformEffect)
  ├── [0] bms-application-blurred-widget   <── Outside RWCN FBO; captures live backdrop
- │       └── GPU Bezier Cogl.Snippet      <── Per-pixel wobbly / funnel backdrop sampling
- └── [1] MetaSurfaceActorWayland          <── RWCN ShadowRoom + Rounded/SharpCornersEffect
+ │       └── GPU Cogl.Primitive Mesh      <── Exact inverse-warped wobbly / funnel sampling
+ └── [1] MetaSurfaceActorWayland          <── RWCN ShadowRoom + Rounded/SharpCornersEffect (HDR)
                                               + Transparent Window Moving fade (WeakMap)
 ```
 
@@ -44,11 +44,13 @@ All four baked window effects live under a dedicated **Shell → Window Effects*
 
 | Component | Highlights |
 | :--- | :--- |
-| **Baked Rounded Window Corners Native (`v9 / 51.2`)** | Targets `MetaSurfaceActor` directly so BMS's blur widget stays outside the offscreen FBO. Sharp rounded corners + live dynamic blur in Normal view, Overview, and maximized libadwaita apps. Auto-syncs `corner-radius` and `round-maximized` with BMS Applications. |
-| **Baked Compiz Wobbly Windows (`v33`) + GPU Bezier Blur** | Expands backdrop capture dynamically during wobbles and evaluates the exact 4×4 bicubic Bezier patch **per pixel** inside a cached `Cogl.Snippet` (`TEXTURE_LOOKUP`) on a single quad—smooth in both horizontal and vertical movement with zero banding. Copies full capture immediately on FBO clear/resize (fixing late blur adaptation on unfullscreen/unmaximize). |
-| **Baked Compiz Magic Lamp (`v25`) + Live Deformation Blur** | Built-in `compiz-alike-magic-lamp-effect` minimize/unminimize animations hooked into `render/backdrop/deformation.js` so the blurred backdrop updates live along the funnel instead of stretching a static snapshot. |
+| **Blur my Shell Core (`v81`) + Live Overview Blur** | Fused Dual Kawase Blur passes, adaptive brightness, `opaque-when-above`, and live dynamic backdrop capture for window previews inside the Overview (fixing upstream v81's static desktop snapshot on overview clones) plus safe Cogl texture allocation guards. |
+| **Baked Rounded Window Corners Native (`v13 / 51.4`)** | Targets `MetaSurfaceActor` directly so BMS's blur widget stays outside the offscreen FBO. Sharp rounded corners + live dynamic blur in Normal view, Overview, HDR monitors, and maximized libadwaita apps, with optional **Accent When Focused** outline and auto-synced BMS corner radius. |
+| **Baked Compiz Wobbly Windows (`v33`) + GPU Mesh Blur** | Drives BMS v81's native `Cogl.Primitive` triangle-strip backdrop mesh directly from `WobblyEffect` / `ResizeEffect` (`vfunc_deform_vertex`) so the blurred backdrop tracks every horizontal and vertical wobble live on the GPU with zero banding. |
+| **Baked Compiz Magic Lamp (`v25`) + GPU Mesh Blur** | Built-in `compiz-alike-magic-lamp-effect` minimize/unminimize animations wired into the same GPU triangle-strip backdrop mesh (`compiz_windows_effect.js`) and synchronous `connect_after` visibility hooks so the blurred backdrop warps live along the funnel from frame 0. |
 | **Baked Transparent Window Moving (`v22`)** | Fades `MetaSurfaceActor` smoothly on drag/resize (using a per-window `WeakMap`, fixing upstream multi-window same-PID opacity collisions) and restores exact pre-grab opacity on release. |
-| **Built-in GTK Transparent Background Manager** | Toggleable **Applications → GTK Transparent Background** (`gtk-transparent-bg`, default `false`, plus configurable opacity `0.30 – 1.00`). Manages `bms-transparent-bg.css` in `~/.config/gtk-3.0/` and `~/.config/gtk-4.0/` (background/popover opacity only, never touching window decorations) + Flatpak read-only access. When turned off, GTK apps automatically fall back to standard BMS opacity fading. |
+| **Built-in GTK Transparent Background Manager + Native-Transparent Apps** | Toggleable **Applications → GTK Transparent Background** (`gtk-transparent-bg`, default `false`, opacity `0.30 – 1.00`) managing `bms-transparent-bg.css` in `~/.config/gtk-3.0/` and `~/.config/gtk-4.0/` (with `var(--window-bg-color, @theme_bg_color)` / `var(--popover-bg-color, @theme_bg_color)` fallback for both libadwaita and plain GTK4 apps, seamless Yaru headerbars, and Flatpak read-only access), plus a **Native-transparent apps** list (`native-transparent-apps`) using BMS's window picker to skip whole-window opacity fade on apps that render their own transparency. |
+| **Optional Frosted Background Tint (`tint-background`)** | Toggleable **Frosted background tint** switches under **Shell → Popups**, **Shell → App Folders**, and **Shell → Dash** to optionally restore classic BMS semi-transparent dark (`rgba(30, 30, 33, 0.5)`) / light (`rgba(255, 255, 255, 0.65)`) glass tinting over bright blur pipelines. |
 | **Panel Gradient Proximity Toggle (`gradient-panel-invert`)** | Adds **Invert gradient on proximity** under **Shell → Panel** so `.gradient-panel` / `.gradient-panel-reverse` applies when a window is *near* the panel (with blur) instead of when away. |
 | **Extension Popup Blur Opt-In** | Supports `bms-popup-blur-target` with live themed corner radius (works seamlessly with [Floating App Grid](https://github.com/shakerbr/floating-app-grid)). |
 
@@ -113,13 +115,13 @@ Licensed under **GPL-3.0-or-later** ([`LICENSE`](LICENSE)). See [`CHANGELOG.md`]
 
 | Upstream Extension | Author | Base Version | License |
 | :--- | :--- | :---: | :---: |
-| [Blur my Shell](https://github.com/aunetx/blur-my-shell) (`blur-my-shell@aunetx`) | aunetx | v78 | GPL-3.0-or-later |
-| [Rounded Window Corners Native](https://github.com/ztrahmet/rounded-window-corners) (`rounded-window-corners@ztrahmet.github.io`) | Ahmet Öztürk | v9 (`51.2`) | GPL-3.0-or-later |
+| [Blur my Shell](https://github.com/aunetx/blur-my-shell) (`blur-my-shell@aunetx`) | aunetx | v81 | GPL-3.0-or-later |
+| [Rounded Window Corners Native](https://github.com/ztrahmet/rounded-window-corners) (`rounded-window-corners@ztrahmet.github.io`) | Ahmet Öztürk | v13 (`51.4`) | GPL-3.0-or-later |
 | [Compiz windows effect](https://github.com/hermes83/compiz-windows-effect) (`compiz-windows-effect@hermes83.github.com`) | Mauro Pepe | v33 | GPL-3.0-or-later |
 | [Compiz alike magic lamp effect](https://github.com/hermes83/compiz-alike-magic-lamp-effect) (`compiz-alike-magic-lamp-effect@hermes83.github.com`) | Mauro Pepe | v25 | GPL-3.0-or-later |
 | [Transparent Window Moving](https://github.com/Noobsai/transparent-window-moving) (`transparent-window-moving@noobsai.github.com`) | Noobsai | v22 | GPL-3.0-or-later |
 
-- Unmodified compiled UI/translation assets (`src/resources.gresource` and `src/locale/*/LC_MESSAGES/blur-my-shell@aunetx.mo`) come directly from upstream [Blur my Shell v78](https://github.com/aunetx/blur-my-shell), where their `.ui` and `.po` sources are hosted.
+- Unmodified compiled UI/translation assets (`src/resources.gresource` and `src/locale/*/LC_MESSAGES/blur-my-shell@aunetx.mo`) come directly from upstream [Blur my Shell v81](https://github.com/aunetx/blur-my-shell), where their `.ui` and `.po` sources are hosted.
 - All original copyright headers and GPL-3.0-or-later notices are preserved.
 
 ---

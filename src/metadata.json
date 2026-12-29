@@ -1,6 +1,6 @@
 {
   "name": "Blur my Shell Plus",
-  "description": "Unified fork of Blur my Shell (v78) with baked-in Rounded Window Corners Native (v9 / 51.2), Compiz Wobbly Windows (v33) with a per-pixel GPU Bezier backdrop blur shader, Compiz Magic Lamp (v25) with live deformation blur, Transparent Window Moving (v22), inverted panel gradient proximity toggle, and built-in GTK transparent background CSS management.",
+  "description": "Unified fork of Blur my Shell (v81) with baked-in Rounded Window Corners Native (v13 / 51.4), Compiz Wobbly Windows (v33) and Magic Lamp (v25) with native GPU triangle-strip deformation blur, Transparent Window Moving (v22), live Overview blur, optional frosted background tint toggles, inverted panel gradient proximity toggle, and built-in GTK3/GTK4 transparent background CSS management.",
   "uuid": "blur-my-shell-plus@shakerbr",
   "url": "https://github.com/shakerbr/blur-my-shell-plus",
   "gettext-domain": "blur-my-shell@aunetx",
@@ -20,5 +20,5 @@
     "50",
     "51"
   ],
-  "version": 4
+  "version": 5
 }

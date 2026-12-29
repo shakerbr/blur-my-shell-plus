@@ -27,8 +27,6 @@ import Clutter from 'gi://Clutter';
 import Meta from 'gi://Meta';
 import GObject from 'gi://GObject';
 
-import { refresh_blur } from '../../render/backdrop/deformation.js';
-
 export class ResizeEffect extends Clutter.DeformEffect {
     static {
         GObject.registerClass(this);
@@ -147,7 +145,6 @@ export class ResizeEffect extends Clutter.DeformEffect {
         this.yDelta = Math.trunc(this.yDeltaStop * Math.sin(this.i) / Math.exp(this.i / this.END_EFFECT_DIVIDER, 2));
 
         this.invalidate();
-        refresh_blur(this.get_actor());
     }
 
     on_move_event(actor, allocation, flags) {
@@ -157,37 +154,6 @@ export class ResizeEffect extends Clutter.DeformEffect {
         this.yDelta += (this.yOld - this.yNew) * this.Y_MULTIPLIER;
 
         [this.xOld, this.yOld] = [this.xNew, this.yNew];
-
-        refresh_blur(actor);
-    }
-
-    /// [BMS] Lets the blur of this window follow the mesh, see `render/backdrop/deformation.js`.
-    getDeformation() {
-        if (!this.initialized)
-            return null;
-
-        const displace = (x, y) => {
-            const actor = this.get_actor();
-            const v = {x, y};
-            this.vfunc_deform_vertex(actor.width, actor.height, v);
-            return [v.x, v.y];
-        };
-        return {
-            map: displace,
-            span: () => {
-                const actor = this.get_actor();
-                let furthest = 0;
-                for (let j = 0; j <= 4; j++) {
-                    for (let i = 0; i <= 4; i++) {
-                        const x = i / 4 * actor.width;
-                        const y = j / 4 * actor.height;
-                        const [qx, qy] = displace(x, y);
-                        furthest = Math.max(furthest, Math.abs(qx - x), Math.abs(qy - y));
-                    }
-                }
-                return furthest;
-            },
-        };
     }
 
     vfunc_deform_vertex(w, h, v) {

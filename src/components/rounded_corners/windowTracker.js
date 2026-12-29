@@ -10,15 +10,16 @@ import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
+import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {customStyle} from './customStyle.js';
-import {RoundedCornersEffect, ShadowRoomEffect} from './roundedCornersEffect.js';
+import {HdrRoundedCornersEffect, RoundedCornersEffect, ShadowRoomEffect, showsHdr} from './roundedCornersEffect.js';
 import {SharpRoundedCornersEffect, newSnippet} from './sharpRoundedCornersEffect.js';
 import {compileStyle} from './shadowProfile.js';
 import {STYLE_KEYS, StyleValues} from './styleSettings.js';
-import {StyleResolver} from './styleResolver.js';
+import {StyleResolver, accentColor} from './styleResolver.js';
 import {windowToolkit} from './toolkitProbe.js';
 
 const EFFECT_NAME = 'rounded-window-corners';
@@ -62,17 +63,24 @@ function appId(win) {
         top = parent;
         parent = top.get_transient_for();
     }
+    const tracker = Shell.WindowTracker.get_default();
     if (!parent)
-        return Shell.WindowTracker.get_default().get_window_app(win)?.get_id();
+        return tracker.get_window_app(win)?.get_id();
     const apps = Shell.AppSystem.get_default();
+    const instance = top.get_wm_class_instance();
     const wmClass = top.get_wm_class();
-    return (apps.lookup_startup_wmclass(wmClass) ?? apps.lookup_desktop_wmclass(wmClass))?.get_id();
+    const lookupId = id => id ? apps.lookup_app(`${id}.desktop`) : null;
+    const app = apps.lookup_startup_wmclass(instance) ?? apps.lookup_startup_wmclass(wmClass) ??
+        apps.lookup_desktop_wmclass(instance) ?? apps.lookup_desktop_wmclass(wmClass) ??
+        lookupId(top.get_sandboxed_app_id()) ?? lookupId(top.get_gtk_application_id()) ??
+        (!top.is_remote() && top.get_pid() > 0 ? tracker.get_app_from_pid(top.get_pid()) : null);
+    return app?.get_id();
 }
 
 // A style's values, its custom style built once. Without a border method, the next style's applies.
 function readStyle(values) {
     return {
-        style: values['custom-style'] ? compileStyle(customStyle(values)) : null,
+        style: values['custom-style'] ? compileStyle(customStyle(values, accentColor())) : null,
         border: values['border-method'],
         borderWidth: values['border-width'],
     };
@@ -89,15 +97,17 @@ export class WindowTracker {
         this._extensionPath = extensionPath;
         this._settings = settings;
         this._values = new StyleValues(settings);
-        this._sharpSnippet = newSnippet();
+        this._sharpSnippet = null;
         this._styles = null;
-        this._overviewShown = Main.overview.visible && !Main.overview.animationInProgress;
 
         this._settings.connectObject('change-event', (_settings, keys) => {
             this._settingsChanged(keys && keys.map(key => GLib.quark_to_string(key)));
             return false;
         }, this);
         this._settingsChanged(null);
+        // Rereads the styles, which may draw the accent color.
+        St.Settings.get().connectObject('notify::accent-color',
+            () => this._settingsChanged(['outline-accent', 'app-styles', 'toolkit-styles']), this);
 
         for (const actor of global.get_window_actors())
             this._track(actor);
@@ -105,18 +115,22 @@ export class WindowTracker {
         global.display.connectObject('window-created',
             (_display, win) => this._track(win.get_compositor_private()), this);
 
-        const overviewShown = shown => {
-            this._overviewShown = shown;
+        const overviewChanged = () => {
             if (!this._rules.overview)
                 this._syncAll();
         };
-        Main.overview.connectObject('shown', () => overviewShown(true), 'hiding', () => overviewShown(false), this);
+        Main.overview.connectObject('showing', overviewChanged, 'hidden', overviewChanged, this);
+
+        // The Shell closes the remaining windows only after GJS is gone, when an effect's vfuncs would crash it.
+        global.connectObject('shutdown', () => this.destroy(), this);
     }
 
     destroy() {
+        global.disconnectObject(this);
         global.display.disconnectObject(this);
         Main.overview.disconnectObject(this);
         this._settings.disconnectObject(this);
+        St.Settings.get().disconnectObject(this);
 
         for (const actor of this._windows.keys())
             this._untrack(actor);
@@ -131,7 +145,7 @@ export class WindowTracker {
      */
     roundingFor(win, toolkit) {
         const {allowlist, apps, toolkits, switchedOff, overview} = this._rules;
-        if (this._overviewShown && !overview)
+        if (Main.overview.visible && !overview)
             return null;
         const app = appId(win);
         const listed = toolkits.includes(toolkit) || apps.includes(app);
@@ -153,6 +167,7 @@ export class WindowTracker {
     }
 
     get sharpSnippet() {
+        this._sharpSnippet ??= newSnippet();
         return this._sharpSnippet;
     }
 
@@ -239,13 +254,14 @@ class RoundedWindow {
         this._updated = [];
         this._tiling = tilingOf(this._metaWindow);
         this._fullscreen = this._metaWindow.fullscreen;
+        this._hdr = actor.peek_stage_views().some(showsHdr);
 
         const sync = () => this.sync();
         // An X11 window gets its surface, or a new one, after it is created.
         actor.connectObject('notify::size', sync, 'child-added', sync, 'damaged', () => {
             if (this._pictureDrawn())
                 this.sync();
-        }, this);
+        }, 'stage-views-changed', () => this._syncHdr(), this);
         // The Shell finds the window's app again on these, so sync after it.
         this._metaWindow.connectObject('notify::appears-focused', sync, 'notify::window-type', sync,
             'notify::wm-class', sync, GObject.ConnectFlags.AFTER,
@@ -257,18 +273,8 @@ class RoundedWindow {
         this._actor.disconnectObject(this);
         this._metaWindow.disconnectObject(this);
         this._texture?.disconnectObject(this);
-        this._removeEffects();
-    }
-
-    _removeEffects() {
-        if (this._effect && this._surface) {
-            this._surface.remove_effect(this._effect);
-            this._surface.remove_effect(this._sharp);
-            this._surface.remove_effect(this._room);
-        }
-        this._effect = null;
-        this._sharp = null;
-        this._room = null;
+        if (this._effect)
+            this._removeEffects();
     }
 
     sync() {
@@ -276,18 +282,21 @@ class RoundedWindow {
         this._watchSurface();
         [, this._width, this._height] = this._texture ? this._texture.get_preferred_size() : [false, 0, 0];
 
-        const drawing = this._drawing();
-        if (drawing && !this._effect && this._surface)
-            this._addEffects();
-        if (drawing && this._effect)
+        const drawing = this._surface ? this._drawing() : null;
+        const sharp = this._tracker.keepsSharp;
+        if (this._effect && Boolean(this._sharp) !== sharp)
+            this._removeEffects();
+        if (drawing && !this._effect)
+            this._addEffects(sharp);
+        if (drawing)
             this._update(drawing);
-        const sharp = drawing !== null && this._tracker.keepsSharp;
-        const plain = drawing !== null && !sharp;
-        if (this._effect && (this._effect.enabled !== plain || this._sharp.enabled !== sharp)) {
-            this._room.enabled = drawing !== null;
-            this._effect.enabled = plain;
-            this._sharp.enabled = sharp;
-            this._surface.invalidate_paint_volume();
+        const active = drawing !== null;
+        const drawer = this._sharp ?? this._effect;
+        if (drawer && drawer.enabled !== active) {
+            this._room.enabled = active;
+            drawer.enabled = active;
+            this._surface?.invalidate_paint_volume();
+            this._actor.invalidate_paint_volume();
         }
     }
 
@@ -319,13 +328,16 @@ class RoundedWindow {
         }, this);
     }
 
+    // Target the MetaSurface* child actor instead of MetaWindowActor so Blur my Shell's
+    // backdrop blur widget (inserted at index 0 of MetaWindowActor) stays outside RWCN's FBO.
     _watchSurface() {
         const surface = this._actor.get_children().find(
             child => child.constructor.$gtype.name.startsWith('MetaSurface')
         ) ?? null;
         if (surface === this._surface)
             return;
-        this._removeEffects();
+        if (this._effect)
+            this._removeEffects();
         this._surface = surface;
     }
 
@@ -343,50 +355,82 @@ class RoundedWindow {
         if (!this._style)
             return null;
 
-        // Tiled and maximized windows take libadwaita's look, rounded only if the settings say so.
-        const state = this._style[this._tiling ?? 'normal'];
-        const radii = this._tiling && this._tracker.roundsMaximized ? this._style.normal.radii : state.radii;
-        return state.draws || radii.some(r => r > 0) ? {...rounding, state, radii} : null;
+        // Tiled and maximized windows take libadwaita's look, or keep their corners and outline if the settings say so.
+        const states = this._tracker.roundsMaximized ? this._style.rounded : this._style;
+        const state = states[this._tiling ?? 'normal'];
+        return state.draws || state.radii.some(r => r > 0) ? {...rounding, state} : null;
+    }
+
+    // HDR follows the window's monitors, whose views mutter makes anew as HDR switches. Off screen, it keeps its own.
+    _syncHdr() {
+        const views = this._actor.peek_stage_views();
+        const hdr = views.some(showsHdr);
+        if (views.length === 0 || hdr === this._hdr)
+            return;
+        this._hdr = hdr;
+        if (this._effect) {
+            this._removeEffects();
+            this.sync();
+        }
     }
 
     // Ours go first on MetaSurfaceActor so sibling blur actors on MetaWindowActor stay outside the offscreen FBO.
-    // Moving an effect drops its animations, so this happens once; later, ours are only disabled.
-    _addEffects() {
+    // Moving an effect drops its animations, so this happens once, or as HDR or sharp switches; else ours are disabled.
+    _addEffects(sharp) {
         const target = this._surface;
         if (!target)
             return;
-        this._effect = new RoundedCornersEffect();
+        this._effect = this._hdr ? new HdrRoundedCornersEffect() : new RoundedCornersEffect();
+        this._effect.enabled = !sharp;
         this._room = new ShadowRoomEffect(this._effect);
-        this._sharp = new SharpRoundedCornersEffect(this._tracker.sharpSnippet);
+        this._sharp = sharp ? new SharpRoundedCornersEffect(this._tracker.sharpSnippet, this._effect) : null;
         const others = target.get_effects();
         others.forEach(effect => target.remove_effect(effect));
         target.add_effect_with_name(ROOM_NAME, this._room);
         target.add_effect_with_name(EFFECT_NAME, this._effect);
-        target.add_effect_with_name(SHARP_NAME, this._sharp);
+        if (this._sharp)
+            target.add_effect_with_name(SHARP_NAME, this._sharp);
         others.forEach(effect => target.add_effect(effect));
     }
 
+    _removeEffects() {
+        const target = this._effect?.get_actor() ?? this._surface;
+        if (target) {
+            if (this._effect)
+                target.remove_effect(this._effect);
+            if (this._sharp)
+                target.remove_effect(this._sharp);
+            if (this._room)
+                target.remove_effect(this._room);
+        }
+        this._effect = this._sharp = this._room = null;
+        this._updated = [];
+    }
+
     // The frame's margins sit inside the app's picture, which on X11 can lag behind the buffer.
-    _update({state, radii, border, borderWidth}) {
+    _update({state, border, borderWidth}) {
         const buffer = this._metaWindow.get_buffer_rect();
         const frame = this._metaWindow.get_frame_rect();
         const x1 = frame.x - buffer.x;
         const y1 = frame.y - buffer.y;
         const x2 = this._width - (buffer.x + buffer.width - frame.x - frame.width);
         const y2 = this._height - (buffer.y + buffer.height - frame.y - frame.height);
-        const {reach} = state;
+        const {radii, reach} = state;
         if (this._room.setBox([x1 - reach, y1 - reach, x2 + reach, y2 + reach])) {
-            this._surface.invalidate_paint_volume();
-            this._surface.queue_redraw();
+            this._surface?.invalidate_paint_volume();
+            this._actor.invalidate_paint_volume();
+            this._surface?.queue_redraw();
+            this._actor.queue_redraw();
         }
 
         // Each update repaints the window, so one that changes nothing is skipped.
         const look = this._metaWindow.appearsFocused ? state.focused : state.backdrop;
-        const update = [x1, y1, x2, y2, radii, look, border, borderWidth];
+        const declared = !frame.equal(buffer);
+        const update = [x1, y1, x2, y2, radii, look, border, borderWidth, declared];
         if (update.every((value, i) => value === this._updated[i]))
             return;
         this._updated = update;
-        for (const effect of [this._effect, this._sharp])
-            effect.update([x1, y1, x2, y2], radii, look, border, borderWidth);
+        this._effect.update([x1, y1, x2, y2], radii, look, border, borderWidth, declared);
+        this._sharp?.update([x1, y1, x2, y2], radii, look, border, declared);
     }
 }

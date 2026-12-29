@@ -3,25 +3,10 @@ import GObject from 'gi://GObject';
 
 import { ui_template } from '../../resources.js';
 import { bind_settings } from '../../bind_settings.js';
+import { POPUP_CORNER_RADIUS_KEYS } from '../../../settings/keys.js';
 
 import '../../widgets/blur_mode_row.js';
 
-
-const CORNER_RADIUS_KEYS = [
-    'menu-corner-radius',
-    'candidate-corner-radius',
-    'quick-settings-corner-radius',
-    'screenshot-corner-radius',
-    'submenu-corner-radius',
-    'calendar-corner-radius',
-    'notification-corner-radius',
-    'osd-corner-radius',
-    'osd-window-corner-radius',
-    'resize-popup-corner-radius',
-    'dialog-corner-radius',
-    'osk-corner-radius',
-    'corner-radius'
-];
 
 const BLUR_KEYS = [
     'blur-menus',
@@ -52,18 +37,25 @@ export const PopupBlur = GObject.registerClass({
         'pipeline_choose_auto_light_row',
         'pipeline_choose_auto_dark_row',
         'blur_behind_dialogs',
+        'dialog_backdrop_pipeline',
         'override_background',
+        'show_border',
+        'show_shadow',
         'style_popup',
         'preserve_shell_theme',
+        'override_corner_radii',
         'rounded_corners',
         ...BLUR_KEYS.map(to_child_id),
-        ...CORNER_RADIUS_KEYS.map(to_child_id)
+        ...POPUP_CORNER_RADIUS_KEYS.map(to_child_id)
     ],
 }, class PopupBlur extends Adw.PreferencesPage {
     constructor(preferences, pipelines_manager, pipelines_page) {
         super({});
 
         this._blur_mode_row.initialize(preferences.popup);
+        this._dialog_backdrop_pipeline.initialize(
+            preferences.popup, 'PIPELINE_DIALOG_BACKDROP', pipelines_manager, pipelines_page
+        );
         this._pipeline_choose_row.initialize(
             preferences.popup, 'PIPELINE', pipelines_manager, pipelines_page
         );
@@ -80,11 +72,29 @@ export const PopupBlur = GObject.registerClass({
             ['blur-behind-dialogs', this._blur_behind_dialogs, 'active'],
             ...BLUR_KEYS.map(key => [key, this[`_${to_child_id(key)}`], 'active']),
             ['override-background', this._override_background, 'active'],
+            ['show-border', this._show_border, 'active'],
+            ['show-shadow', this._show_shadow, 'active'],
             ['style-popup', this._style_popup, 'selected'],
             ['preserve-shell-theme', this._preserve_shell_theme, 'active'],
+            ['override-corner-radii', this._override_corner_radii, 'enable-expansion'],
             ['rounded-corners', this._rounded_corners, 'selected'],
-            ...CORNER_RADIUS_KEYS.map(key => [key, this[`_${to_child_id(key)}`], 'value']),
+            ...POPUP_CORNER_RADIUS_KEYS.map(key => [key, this[`_${to_child_id(key)}`], 'value']),
         ]);
 
+        this._tint_background = new Adw.SwitchRow({
+            title: 'Frosted background tint',
+            subtitle: 'Apply a semi-transparent dark/light tint over the blur (classic style)',
+        });
+        let group = this._style_popup.get_parent();
+        while (group && !(group instanceof Adw.PreferencesGroup))
+            group = group.get_parent();
+        group?.add(this._tint_background);
+        bind_settings(preferences.popup, [
+            ['tint-background', this._tint_background, 'active'],
+        ]);
+        this._override_background.bind_property(
+            'active', this._tint_background, 'visible',
+            GObject.BindingFlags.SYNC_CREATE
+        );
     }
 });

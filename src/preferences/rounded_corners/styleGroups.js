@@ -195,6 +195,13 @@ export function addStyleGroups(page, style, customSubtitle, parent = null) {
         return row;
     };
 
+    const switchRow = (key, title, subtitle) => {
+        const row = new Adw.SwitchRow({title, subtitle});
+        row.connect('notify::active', () => style.set({[key]: row.active}));
+        shows.push(() => (row.active = style.get(key)));
+        return row;
+    };
+
     const comboRow = (key, title, values, labels) => {
         const row = new Adw.ComboRow({title, model: Gtk.StringList.new(labels)});
         row.connect('notify::selected', () => style.set({[key]: values[row.selected]}));
@@ -250,6 +257,8 @@ export function addStyleGroups(page, style, customSubtitle, parent = null) {
         comboRow('outline-position', _('Position'), OUTLINE_POSITIONS, [_('Inside'), _('Center'), _('Outside')]),
         colorRow('outline-color', _('Color')),
         opacityRow('outline-opacity'),
+        switchRow('outline-accent', _('Accent When Focused'),
+            _('The focused window gets a 2 px accent outline instead')),
     ]);
     const shadow = expanderRow(_('Shadow'), [
         angle,
@@ -282,7 +291,12 @@ export function addStyleGroups(page, style, customSubtitle, parent = null) {
         for (const show of shows)
             show();
     };
-    const changed = style.connect(refresh);
-    page.connect('destroy', () => style.disconnect(changed));
+    // GTK 4's destroy only runs on dispose, which a live settings handler prevents.
+    let changed = 0;
+    page.connect('map', () => {
+        changed = style.connect(refresh);
+        refresh();
+    });
+    page.connect('unmap', () => style.disconnect(changed));
     refresh();
 }

@@ -33,6 +33,13 @@ const ACCENT_COLORS = new Map([
     [St.SystemAccentColor.SLATE, '#6f8396'],
 ]);
 
+/**
+ * @returns {string} The desktop's accent color, as CSS.
+ */
+export function accentColor() {
+    return ACCENT_COLORS.get(St.Settings.get().accentColor);
+}
+
 // GTK looks color names up with Pango.
 function colorName(name) {
     const color = new Pango.Color();
@@ -76,10 +83,9 @@ export class StyleResolver {
     // libadwaita adds the accent in a stylesheet of its own; GTK names the desktop's accent_color.
     _compute() {
         const [libadwaita, user] = this._sheets;
-        const accentColor = ACCENT_COLORS.get(this._settings.accentColor);
-        const accent = parseStylesheet(`@define-color accent_bg_color ${accentColor};
+        const accent = parseStylesheet(`@define-color accent_bg_color ${accentColor()};
             @define-color accent_fg_color white;
-            @define-color accent_color ${accentColor};`);
+            @define-color accent_color ${accentColor()};`);
         return compileStyle(readWindowStyle([libadwaita, accent, user], {
             dark: this._settings.colorScheme === St.SystemColorScheme.PREFER_DARK,
             highContrast: this._settings.highContrast,
@@ -116,13 +122,21 @@ export class StyleResolver {
 
     // Only loading libadwaita registers its stylesheet, which the Shell must not do.
     async _readLibadwaita() {
+        let cancelId = 0;
         try {
-            const subprocess = Gio.Subprocess.new(['gjs', '-m', this._probeScript],
-                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+            const subprocess = new Gio.Subprocess({
+                argv: ['gjs', '-m', this._probeScript],
+                flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
+            });
+            subprocess.init(this._cancellable);
+            cancelId = this._cancellable.connect(() => subprocess.force_exit());
             const [stdout] = await subprocess.communicate_utf8_async(null, this._cancellable);
             return subprocess.get_successful() ? stdout : '';
         } catch {
             return '';
+        } finally {
+            if (cancelId)
+                this._cancellable.disconnect(cancelId);
         }
     }
 

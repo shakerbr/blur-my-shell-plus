@@ -2,6 +2,10 @@
 <schemalist>
   <schema id="org.gnome.shell.extensions.rounded-window-corners-native"
           path="/org/gnome/shell/extensions/rounded-window-corners-native/">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Enable rounded window corners</summary>
+    </key>
     <key name="round-libadwaita-apps" type="b">
       <default>false</default>
       <summary>Round libadwaita apps like any other app</summary>
@@ -13,7 +17,7 @@
     <key name="round-maximized" type="b">
       <default>false</default>
       <summary>Keep maximized and tiled windows rounded</summary>
-      <description>Their outline and shadow follow libadwaita. Fullscreen windows stay square.</description>
+      <description>With their outline, but without a shadow. Fullscreen windows stay square.</description>
     </key>
     <key name="round-overview" type="b">
       <default>true</default>
@@ -83,6 +87,10 @@
       <default>0.07</default>
       <summary>Opacity of the outline</summary>
     </key>
+    <key name="outline-accent" type="b">
+      <default>false</default>
+      <summary>Give the focused window a 2 px accent outline instead</summary>
+    </key>
     <key name="shadow-angle" type="i">
       <range min="0" max="359"/>
       <default>90</default>
@@ -146,10 +154,6 @@
         As in app-styles, by the toolkits in blocklist-toolkits.
         Those listed by default draw little or no border of their own, so they leave it alone.
       </description>
-    </key>
-    <key name="enabled" type="b">
-      <default>true</default>
-      <summary>Enable rounded window corners</summary>
     </key>
   </schema>
 </schemalist>

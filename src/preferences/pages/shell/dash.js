@@ -3,6 +3,7 @@ import GObject from 'gi://GObject';
 
 import { ui_template } from '../../resources.js';
 import { bind_settings } from '../../bind_settings.js';
+import { dock_overrides_background, get_running_dock_settings } from '../../dock_settings.js';
 
 import '../../widgets/blur_mode_row.js';
 
@@ -19,7 +20,9 @@ export const Dash = GObject.registerClass({
         'pipeline_choose_auto_dark_row',
         'unblur_in_overview',
         'override_background',
-        'style_dash_to_dock'
+        'show_border',
+        'style_dash_to_dock',
+        'dock_background_warning'
     ],
 }, class Dash extends Adw.PreferencesPage {
     constructor(preferences, pipelines_manager, pipelines_page) {
@@ -41,7 +44,39 @@ export const Dash = GObject.registerClass({
             ['pipeline-auto-mode', this._pipeline_auto_mode_switch, 'active'],
             ['unblur-in-overview', this._unblur_in_overview, 'active'],
             ['override-background', this._override_background, 'active'],
+            ['show-border', this._show_border, 'active'],
             ['style-dash-to-dock', this._style_dash_to_dock, 'selected'],
         ]);
+
+        this._tint_background = new Adw.SwitchRow({
+            title: 'Frosted background tint',
+            subtitle: 'Apply a semi-transparent dark/light tint over the blur (classic style)',
+        });
+        let group = this._style_dash_to_dock.get_parent();
+        while (group && !(group instanceof Adw.PreferencesGroup))
+            group = group.get_parent();
+        group?.add(this._tint_background);
+        bind_settings(preferences.dash_to_dock, [
+            ['tint-background', this._tint_background, 'active'],
+        ]);
+        this._override_background.bind_property(
+            'active', this._tint_background, 'visible',
+            GObject.BindingFlags.SYNC_CREATE
+        );
+
+        get_running_dock_settings().then(dock_settings => {
+            if (!dock_settings)
+                return;
+
+            const update = () => {
+                this._dock_background_warning.visible = preferences.dash_to_dock.OVERRIDE_BACKGROUND
+                    && dock_overrides_background(dock_settings);
+            };
+            ['apply-custom-theme', 'transparency-mode', 'custom-background-color'].forEach(
+                key => dock_settings.connect(`changed::${key}`, update)
+            );
+            preferences.dash_to_dock.OVERRIDE_BACKGROUND_changed(update);
+            update();
+        }).catch(logError);
     }
 });

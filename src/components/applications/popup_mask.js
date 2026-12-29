@@ -26,7 +26,7 @@ const MASK_UNIFORMS = ['mask_x', 'mask_y', 'mask_w', 'mask_h'];
 
 /// The texture of the popup's buffer, unless it is split in several planes.
 function get_window_texture(meta_window) {
-    const texture = meta_window.get_compositor_private().get_texture().get_texture();
+    const texture = meta_window.get_compositor_private()?.get_texture()?.get_texture();
     return texture?.get_n_planes() === 1 ? texture.get_plane(0) : null;
 }
 
@@ -61,9 +61,10 @@ const PopupMaskEffect = GObject.registerClass({
         const frame = this._meta_window.get_frame_rect();
         const buffer = this._meta_window.get_buffer_rect();
         const window_texture = get_window_texture(this._meta_window);
+        const valid = window_texture && buffer.width > 0 && buffer.height > 0;
         // the blur is opaque, so using it as its own mask leaves it whole
-        const texture = window_texture ?? this.target.texture;
-        const values = window_texture
+        const texture = valid ? window_texture : this.target.texture;
+        const values = valid
             ? [
                 (frame.x - buffer.x) / buffer.width,
                 (frame.y - buffer.y) / buffer.height,

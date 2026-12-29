@@ -23,6 +23,7 @@ export const Applications = GObject.registerClass({
         'corner_when_maximized',
         'opacity',
         'dynamic_opacity',
+        'opaque_when_above',
         'blur_on_overview',
         'unblur_when_fullscreen',
         'blur_menus',
@@ -61,6 +62,7 @@ export const Applications = GObject.registerClass({
             ['pipeline-auto-mode', this._pipeline_auto_mode_switch, 'active'],
             ['opacity', this._opacity, 'value'],
             ['dynamic-opacity', this._dynamic_opacity, 'active'],
+            ['opaque-when-above', this._opaque_when_above, 'active'],
             ['corner-radius', this._corner_radius, 'value'],
             ['rounded-corners', this._rounded_corners, 'selected'],
             ['corner-when-maximized', this._corner_when_maximized, 'active'],
@@ -87,14 +89,14 @@ export const Applications = GObject.registerClass({
         this._add_whitelist.connect('clicked', () => this.add_window(this._lists.whitelist));
         this._add_blacklist.connect('clicked', () => this.add_window(this._lists.blacklist));
 
+        this._add_gtk_transparency_group();
+
         this.add_windows_from_settings();
 
         this.preferences.connect('reset', () => {
             this.remove_all_windows();
             this.add_windows_from_settings();
         });
-
-        this._add_gtk_transparency_group();
     }
 
     _add_gtk_transparency_group() {
@@ -134,6 +136,30 @@ export const Applications = GObject.registerClass({
         group.add(toggle);
         group.add(opacityRow);
         this.add(group);
+
+        const nativeGroup = new Adw.PreferencesGroup({
+            title: 'Native-transparent apps',
+            description: 'Apps that render their own transparency (e.g. Chrome with GTK theme, transparent terminals). Skips whole-window opacity fade so content stays 100% crisp while still blurring behind them.',
+        });
+
+        const addNativeButton = new Gtk.Button({
+            css_classes: ['flat'],
+            valign: Gtk.Align.CENTER,
+            child: new Adw.ButtonContent({
+                icon_name: 'list-add-symbolic',
+                label: 'Add window',
+            }),
+        });
+        nativeGroup.header_suffix = addNativeButton;
+
+        this._lists.native_transparent = {
+            group: nativeGroup,
+            key: 'NATIVE_TRANSPARENT_APPS',
+            rows: [],
+        };
+        addNativeButton.connect('clicked', () => this.add_window(this._lists.native_transparent));
+
+        this.add(nativeGroup);
     }
 
     add_windows_from_settings() {

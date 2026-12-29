@@ -6,10 +6,11 @@ import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import { WINDOW_DEFORM_EFFECT } from '../../render/backdrop/deformation.js';
 import { COMPIZ_SCHEMA, SettingsData } from './settings_data.js';
 import { WobblyEffect } from './wobbly.js';
 import { ResizeEffect } from './resize.js';
+
+const WINDOW_DEFORM_EFFECT = 'wobbly-compiz-effect';
 
 const RESIZE_OPS = [
     Meta.GrabOp.RESIZING_W, Meta.GrabOp.RESIZING_E, Meta.GrabOp.RESIZING_S, Meta.GrabOp.RESIZING_N,

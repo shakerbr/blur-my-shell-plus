@@ -1,7 +1,13 @@
-window.background { background-color: alpha(@window_bg_color, 0.75); }
+window.background { background-color: alpha(var(--window-bg-color, @theme_bg_color), 0.75); }
 
-headerbar, .sidebar-pane, .navigation-sidebar, .content-pane { background-color: transparent; }
+headerbar, .sidebar-pane, .navigation-sidebar, .content-pane { background-image: none; background-color: transparent; }
 
-/* keep menus/popovers solid and remove the outer box */
+/* keep menus/popovers readable in both libadwaita and plain GTK4 apps and remove the outer box */
 popover.background { background-color: transparent; }
-popover > contents { background-color: alpha(@popover_bg_color, 0.75); }
+popover > contents, popover.background > contents { background-image: none; background-color: alpha(var(--popover-bg-color, @theme_bg_color), 0.75); }
+
+/* Chromium/Electron GTK mode: keep scraped UI colors opaque, clear CSD corner backing,
+   and frost the tab strip uniformly */
+window.background.chromium { background-color: var(--window-bg-color, @theme_bg_color); }
+window.background.csd.chromium { background-color: transparent; background-image: none; }
+window.background.csd.chromium headerbar.titlebar.chromium { background-image: none; background-color: alpha(var(--headerbar-bg-color, @theme_bg_color), 0.75); }

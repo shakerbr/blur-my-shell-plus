@@ -1,4 +1,5 @@
 import Gio from 'gi://Gio';
+import Meta from 'gi://Meta';
 
 import { Connections } from '../../conveniences/connections.js';
 import { get_pipeline_id } from '../../conveniences/style.js';
@@ -8,6 +9,11 @@ import { attach_popup_mask } from './popup_mask.js';
 import { compute_scale, place_dynamic_blur } from './window_geometry.js';
 
 const BLUR_ACTOR_NAME = 'bms-app-menu-blurred-widget';
+// Skip tiny helper surfaces / tooltips exposed as OVERRIDE_OTHER (e.g. 1x1 Chrome anchors).
+const MIN_OVERRIDE_POPUP_SIZE = 32;
+// Chrome/Electron OVERRIDE_OTHER menus use tighter corner radii (~8px); avoid over-clipping them
+// when menu-corner-radius is set higher for GTK4 popovers (default 15px).
+const MAX_OVERRIDE_POPUP_RADIUS = 8;
 
 /// Blurs the menus of applications, like GTK popovers, which are windows of their own.
 export class ApplicationMenus {
@@ -39,28 +45,69 @@ export class ApplicationMenus {
             () => this.check_blur(meta_window)
         );
         this.connections.connect(
+            meta_window, 'size-changed',
+            () => {
+                if (!this.windows.get(meta_window))
+                    this.check_blur(meta_window);
+            }
+        );
+        this.connections.connect(
             meta_window, 'unmanaging',
             () => this.untrack(meta_window)
         );
         this.check_blur(meta_window);
     }
 
+    _corner_radius_for(meta_window) {
+        const radius = this.settings.applications.MENU_CORNER_RADIUS;
+        if (meta_window.get_window_type() === Meta.WindowType.OVERRIDE_OTHER)
+            return Math.min(radius, MAX_OVERRIDE_POPUP_RADIUS);
+        return radius;
+    }
+
     check_blur(meta_window) {
-        if (
-            !this.windows.get(meta_window)
-            && is_app_popup(meta_window)
-            && this.rules.matches_popup(meta_window)
-        )
-            this.blur(meta_window);
+        if (this.windows.get(meta_window))
+            return;
+
+        const wtype = meta_window.get_window_type();
+        const is_popup = is_app_popup(meta_window);
+        const matches = is_popup && this.rules.matches_popup(meta_window);
+        const frame = meta_window.get_frame_rect();
+
+        if (this.settings.DEBUG && (
+            wtype !== Meta.WindowType.NORMAL
+            || meta_window.is_override_redirect()
+            || !meta_window.get_wm_class()
+        )) {
+            const root = meta_window.find_root_ancestor();
+            console.log(
+                `[Blur my Shell > menus] cls=${meta_window.get_wm_class()} `
+                + `root=${root?.get_wm_class()} type=${wtype} `
+                + `override=${meta_window.is_override_redirect()} `
+                + `client=${meta_window.get_client_type()} `
+                + `size=${frame.width}x${frame.height} popup=${is_popup} match=${matches}`
+            );
+        }
+
+        if (!is_popup || !matches)
+            return;
+
+        if (wtype === Meta.WindowType.OVERRIDE_OTHER
+            && (frame.width < MIN_OVERRIDE_POPUP_SIZE || frame.height < MIN_OVERRIDE_POPUP_SIZE))
+            return;
+
+        this.blur(meta_window);
     }
 
     blur(meta_window) {
         const window_actor = meta_window.get_compositor_private();
+        if (!window_actor)
+            return;
         const pipeline = new DynamicPipeline(
             this.effects_manager,
             global.blur_my_shell._pipelines_manager,
             get_pipeline_id(this.settings.applications),
-            { corner_radius: this.settings.applications.MENU_CORNER_RADIUS }
+            { corner_radius: this._corner_radius_for(meta_window) }
         );
         const [blur_actor, bg_manager] = pipeline.create_background_with_effect(
             window_actor, BLUR_ACTOR_NAME
@@ -68,14 +115,22 @@ export class ApplicationMenus {
         attach_popup_mask(pipeline, meta_window);
         this.windows.set(meta_window, { window_actor, pipeline, blur_actor, bg_manager });
 
-        const update_size = () => place_dynamic_blur(
-            blur_actor, meta_window, compute_scale(meta_window, this.mutter_gsettings)
-        );
         const repaint = () => {
             if (blur_actor.mapped)
                 pipeline.repaint_effect();
         };
+        const update_size = () => {
+            place_dynamic_blur(
+                blur_actor, meta_window, compute_scale(meta_window, this.mutter_gsettings)
+            );
+            repaint();
+        };
+        this.connections.connect(window_actor, 'child-added', () => {
+            if (window_actor.get_first_child() !== blur_actor)
+                window_actor.set_child_below_sibling(blur_actor, null);
+        });
         this.connections.connect(meta_window, 'size-changed', update_size);
+        this.connections.connect(window_actor, 'notify::size', update_size);
         this.connections.connect(meta_window, 'position-changed', repaint);
         this.connections.connect(window_actor, ['notify::x', 'notify::y'], repaint);
         update_size();
@@ -101,8 +156,8 @@ export class ApplicationMenus {
     }
 
     update_corner_radius() {
-        this.windows.forEach(menu => menu?.pipeline.set_corner_radius(
-            this.settings.applications.MENU_CORNER_RADIUS
+        this.windows.forEach((menu, meta_window) => menu?.pipeline.set_corner_radius(
+            this._corner_radius_for(meta_window)
         ));
     }
 

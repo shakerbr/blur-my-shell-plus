@@ -6,18 +6,18 @@
       "name": "Blur my Shell",
       "uuid": "blur-my-shell@aunetx",
       "github": "aunetx/blur-my-shell",
-      "pinned_ego_version": 78,
-      "pinned_tag": "v78",
-      "notes": "Core blur pipelines, overview, panel, applications, dock, lockscreen, popups"
+      "pinned_ego_version": 81,
+      "pinned_tag": "v81",
+      "notes": "Core blur pipelines, overview, panel, applications, dock, lockscreen, popups, native GPU deform mesh"
     },
     {
       "id": "rounded-window-corners-native",
       "name": "Rounded Window Corners Native",
       "uuid": "rounded-window-corners@ztrahmet.github.io",
       "github": "ztrahmet/rounded-window-corners",
-      "pinned_ego_version": 9,
-      "pinned_tag": "51.2",
-      "notes": "MetaSurfaceActor rounding, sharp windows, toolkit probe, border removal"
+      "pinned_ego_version": 13,
+      "pinned_tag": "51.4",
+      "notes": "MetaSurfaceActor rounding, sharp windows, HDR support, accent focus outline, toolkit probe, border removal"
     },
     {
       "id": "compiz-windows-effect",
@@ -26,7 +26,7 @@
       "github": "hermes83/compiz-windows-effect",
       "pinned_ego_version": 33,
       "pinned_tag": null,
-      "notes": "Wobbly windows + resize deformation (coupled with GPU Bezier backdrop shader)"
+      "notes": "Wobbly windows + resize deformation (coupled with BMS v81 native GPU triangle-strip backdrop mesh)"
     },
     {
       "id": "compiz-alike-magic-lamp-effect",
@@ -35,7 +35,7 @@
       "github": "hermes83/compiz-alike-magic-lamp-effect",
       "pinned_ego_version": 25,
       "pinned_tag": null,
-      "notes": "Magic Lamp minimize/unminimize deformation (coupled with live deformation blur)"
+      "notes": "Magic Lamp minimize/unminimize deformation (coupled with BMS v81 native GPU triangle-strip backdrop mesh)"
     },
     {
       "id": "transparent-window-moving",
