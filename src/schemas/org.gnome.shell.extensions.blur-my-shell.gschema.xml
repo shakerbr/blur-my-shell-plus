@@ -659,6 +659,12 @@
             <default>15</default>
             <summary>Corner radius of the blur of application menus, for edge effects like refraction</summary>
         </key>
+        <!-- MENU OPACITY -->
+        <key type="i" name="menu-opacity">
+            <range min="50" max="255"/>
+            <default>220</default>
+            <summary>Opacity of non-GTK application menus over blur (255 = opaque; GTK popovers using CSS transparency are skipped)</summary>
+        </key>
         <!-- ENABLE ALL -->
         <key type="b" name="enable-all">
             <default>false</default>

@@ -19,6 +19,8 @@ const GTK_RUNTIMES = ['org.gnome.platform', 'org.gnome.sdk'];
 
 const GTK_LIBS = ['libgtk-4.so', 'libgtk-3.so'];
 
+const CHROMIUM_MARKERS = ['icudtl.dat', 'v8_context_snapshot', 'libcef'];
+
 // Loaded alongside GTK, but the app draws its own content, so GTK CSS has no effect on it
 const NON_GTK_MARKERS = [
     'libxul.so',                     // Firefox / Thunderbird
@@ -137,6 +139,27 @@ export class WindowOpacity {
         return matched;
     }
 
+    _is_chromium(window_actor) {
+        if (this.chromium_cache.has(window_actor))
+            return this.chromium_cache.get(window_actor);
+
+        const pid = window_actor?.meta_window?.get_pid?.() ?? 0;
+        let matched = false;
+        if (pid > 0) {
+            try {
+                const [ok, bytes] = Gio.File
+                    .new_for_path(`/proc/${pid}/maps`)
+                    .load_contents(null);
+                if (ok) {
+                    const maps = TEXT_DECODER.decode(bytes);
+                    matched = CHROMIUM_MARKERS.some(marker => maps.includes(marker));
+                }
+            } catch (_) {}
+        }
+        this.chromium_cache.set(window_actor, matched);
+        return matched;
+    }
+
     _is_gtk(window_actor) {
         if (this.gtk_cache.has(window_actor))
             return this.gtk_cache.get(window_actor);
@@ -185,6 +208,7 @@ export class WindowOpacity {
         this.originals = new WeakMap();
         this.gtk_cache = new WeakMap();
         this.native_cache = new WeakMap();
+        this.chromium_cache = new WeakMap();
     }
 
     /// A window has no actor before it is mapped and after it is unmanaged, and then nothing is shown
@@ -202,6 +226,27 @@ export class WindowOpacity {
         )
             opacity = 255;
 
+        this._apply_opacity(window_actor, opacity, blur_actor);
+    }
+
+    /// Applies opacity to an application menu/popup actor above its blur, skipping real GTK
+    /// popovers when managed GTK CSS transparency is active so they are never double-faded.
+    set_popup(window_actor, root_actor, opacity, blur_actor) {
+        if (!window_actor)
+            return;
+
+        const gtk_target = root_actor ?? window_actor;
+        if (
+            opacity !== 255
+            && this.settings?.applications?.GTK_TRANSPARENT_BG
+            && this._is_gtk(gtk_target)
+        )
+            opacity = 255;
+
+        this._apply_opacity(window_actor, opacity, blur_actor);
+    }
+
+    _apply_opacity(window_actor, opacity, blur_actor) {
         let originals = this.originals.get(window_actor);
         if (!originals) {
             if (opacity === 255)
@@ -246,11 +291,13 @@ export class WindowOpacity {
     clear_gtk_cache() {
         this.gtk_cache = new WeakMap();
         this.native_cache = new WeakMap();
+        this.chromium_cache = new WeakMap();
     }
 
     clear() {
         this.originals = new WeakMap();
         this.gtk_cache = new WeakMap();
         this.native_cache = new WeakMap();
+        this.chromium_cache = new WeakMap();
     }
 }

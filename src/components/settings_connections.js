@@ -210,6 +210,10 @@ export function connect_component_settings(extension) {
         applications,
         () => applications.menus.update_corner_radius()
     ));
+    connect(settings.applications, 'MENU_OPACITY', when_enabled(
+        applications,
+        () => applications.menus.update_opacity()
+    ));
     connect(settings.applications, 'ENABLE_ALL', when_enabled(
         applications,
         () => applications.update_all_windows()

@@ -26,8 +26,8 @@ export const ApplicationsBlur = class ApplicationsBlur {
         this.blur_signal_ids = new Map();
 
         this.rules = new WindowRules(settings);
-        this.menus = new ApplicationMenus(settings, effects_manager, this.rules);
         this.window_opacity = new WindowOpacity(settings);
+        this.menus = new ApplicationMenus(settings, effects_manager, this.rules, this.window_opacity);
         this.enabled = false;
 
         this.service = new ApplicationsService;
@@ -518,6 +518,7 @@ export const ApplicationsBlur = class ApplicationsBlur {
         this.meta_windows.forEach(
             meta_window => this.reconcile_window_visibility(meta_window)
         );
+        this.menus.update_opacity();
     }
 
     /// Update the opacity of all window actors.

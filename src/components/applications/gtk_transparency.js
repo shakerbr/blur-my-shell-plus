@@ -19,10 +19,17 @@ popover.background { background-color: transparent; }
 popover > contents, popover.background > contents { background-image: none; background-color: alpha(var(--popover-bg-color, @theme_bg_color), ${a}); }
 
 /* Chromium/Electron GTK mode: keep scraped UI colors opaque (fixing unblurred bubbles and
-   light/dark menu polarity), clear CSD corner backing, and frost the tab strip uniformly */
+   light/dark menu polarity), clear CSD corner backing, frost both restored and maximized
+   tab strips uniformly, and fix GTK4 theme mismatches on switches, links, sliders, and scrollbars */
 window.background.chromium { background-color: var(--window-bg-color, @theme_bg_color); }
 window.background.csd.chromium { background-color: transparent; background-image: none; }
-window.background.csd.chromium headerbar.titlebar.chromium { background-image: none; background-color: alpha(var(--headerbar-bg-color, @theme_bg_color), ${a}); }
+headerbar.titlebar.chromium { background-image: none; background-color: alpha(var(--headerbar-bg-color, @theme_bg_color), ${a}); }
+window.background.solid-csd.chromium headerbar.titlebar.chromium { background-color: var(--headerbar-bg-color, @theme_bg_color); }
+button.text-button.toggle.chromium:checked { background-image: none; background-color: mix(@theme_selected_bg_color, @theme_fg_color, 0.45); }
+label.link.chromium:link { color: mix(@theme_selected_bg_color, @theme_fg_color, 0.45); }
+scale.chromium highlight.chromium { background-image: none; background-color: mix(@theme_selected_bg_color, @theme_fg_color, 0.45); }
+scrollbar.chromium slider.chromium { background-image: none; background-color: alpha(@theme_fg_color, 0.45); }
+scrollbar.chromium slider.chromium:hover { background-image: none; background-color: alpha(@theme_fg_color, 0.65); }
 `;
 }
 
@@ -31,16 +38,23 @@ function gtk3Css(alpha) {
     return `/* Managed by Blur my Shell Plus — do not edit manually */
 window.background:not(.popup) { background-color: alpha(@theme_bg_color, ${a}); }
 
-headerbar, .titlebar, .sidebar { background-image: none; background-color: transparent; }
+headerbar, .titlebar, headerbar:backdrop, .titlebar:backdrop { background-image: none; background-color: alpha(@theme_bg_color, ${a}); }
+.titlebar headerbar, .titlebar headerbar:backdrop, .sidebar { background-image: none; background-color: transparent; }
 
 /* Keep menus and popovers readable */
 window.popup, menu, popover.background, .popup decoration { background-image: none; background-color: alpha(@theme_bg_color, ${a}); }
 
 /* Chromium/Electron GTK3 mode: keep scraped UI colors opaque, clear CSD corner backing,
-   and frost the tab strip uniformly */
+   frost both restored and maximized tab strips uniformly, and fix widget contrast */
 window.background.chromium:not(.popup) { background-color: @theme_bg_color; }
 window.background.csd.chromium, window.background.csd.chromium decoration.chromium { background-color: transparent; background-image: none; }
-window.background.csd.chromium headerbar.titlebar.chromium { background-image: none; background-color: alpha(@theme_bg_color, ${a}); }
+headerbar.titlebar.chromium { background-image: none; background-color: alpha(@theme_bg_color, ${a}); }
+window.background.solid-csd.chromium headerbar.titlebar.chromium { background-color: @theme_bg_color; }
+button.text-button.toggle.chromium:checked { background-image: none; background-color: mix(@theme_selected_bg_color, @theme_fg_color, 0.45); }
+label.link.chromium:link { color: mix(@theme_selected_bg_color, @theme_fg_color, 0.45); }
+scale.chromium highlight.chromium { background-image: none; background-color: mix(@theme_selected_bg_color, @theme_fg_color, 0.45); }
+scrollbar.chromium slider.chromium { background-image: none; background-color: alpha(@theme_fg_color, 0.45); }
+scrollbar.chromium slider.chromium:hover { background-image: none; background-color: alpha(@theme_fg_color, 0.65); }
 `;
 }
 

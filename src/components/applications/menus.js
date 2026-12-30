@@ -6,6 +6,7 @@ import { get_pipeline_id } from '../../conveniences/style.js';
 import { DynamicPipeline } from '../../render/dynamic_surface.js';
 import { is_app_popup } from './window_rules.js';
 import { attach_popup_mask } from './popup_mask.js';
+import { SubsurfacePopups } from './subsurface_blur.js';
 import { compute_scale, place_dynamic_blur } from './window_geometry.js';
 
 const BLUR_ACTOR_NAME = 'bms-app-menu-blurred-widget';
@@ -17,10 +18,12 @@ const MAX_OVERRIDE_POPUP_RADIUS = 8;
 
 /// Blurs the menus of applications, like GTK popovers, which are windows of their own.
 export class ApplicationMenus {
-    constructor(settings, effects_manager, rules) {
+    constructor(settings, effects_manager, rules, window_opacity = null) {
         this.settings = settings;
         this.effects_manager = effects_manager;
         this.rules = rules;
+        this.window_opacity = window_opacity;
+        this.subsurfaces = new SubsurfacePopups(settings, rules, window_opacity);
         this.connections = new Connections();
         // every window can turn out to be a menu, the blurred ones are mapped to their blur
         this.windows = new Map();
@@ -40,15 +43,24 @@ export class ApplicationMenus {
     /// The window type of a popup is only known some time after it is created.
     track(meta_window) {
         this.windows.set(meta_window, null);
+        this.subsurfaces.track_window(meta_window);
         this.connections.connect(
             meta_window, 'notify::window-type',
-            () => this.check_blur(meta_window)
+            () => {
+                this.check_blur(meta_window);
+                this.subsurfaces.track_window(meta_window);
+            }
+        );
+        this.connections.connect(
+            meta_window, 'notify::wm-class',
+            () => this.subsurfaces.track_window(meta_window)
         );
         this.connections.connect(
             meta_window, 'size-changed',
             () => {
                 if (!this.windows.get(meta_window))
                     this.check_blur(meta_window);
+                this.subsurfaces.track_window(meta_window);
             }
         );
         this.connections.connect(
@@ -128,12 +140,30 @@ export class ApplicationMenus {
         this.connections.connect(window_actor, 'child-added', () => {
             if (window_actor.get_first_child() !== blur_actor)
                 window_actor.set_child_below_sibling(blur_actor, null);
+            this._apply_opacity(meta_window);
+        });
+        this.connections.connect(window_actor, 'child-removed', (_, child) => {
+            this.window_opacity?.restore(window_actor, child);
         });
         this.connections.connect(meta_window, 'size-changed', update_size);
         this.connections.connect(window_actor, 'notify::size', update_size);
         this.connections.connect(meta_window, 'position-changed', repaint);
         this.connections.connect(window_actor, ['notify::x', 'notify::y'], repaint);
+        this._apply_opacity(meta_window);
         update_size();
+    }
+
+    _apply_opacity(meta_window) {
+        const menu = this.windows.get(meta_window);
+        if (!menu || !this.window_opacity)
+            return;
+        const root_actor = meta_window.find_root_ancestor()?.get_compositor_private() ?? null;
+        this.window_opacity.set_popup(
+            menu.window_actor,
+            root_actor,
+            this.settings.applications.MENU_OPACITY,
+            menu.blur_actor
+        );
     }
 
     untrack(meta_window) {
@@ -144,15 +174,27 @@ export class ApplicationMenus {
             return;
 
         this.connections.disconnect_all_for(menu.window_actor);
+        const window_actor = meta_window.get_compositor_private();
+        if (window_actor)
+            this.window_opacity?.set_popup(window_actor, null, 255, menu.blur_actor);
         menu.pipeline.destroy();
         menu.bg_manager.destroy();
         menu.blur_actor.destroy();
+    }
+
+    update_opacity() {
+        this.windows.forEach((menu, meta_window) => {
+            if (menu)
+                this._apply_opacity(meta_window);
+        });
+        this.subsurfaces.redraw_all();
     }
 
     update_pipeline() {
         this.windows.forEach(menu => menu?.pipeline.change_pipeline_to(
             get_pipeline_id(this.settings.applications)
         ));
+        this.subsurfaces.redraw_all();
     }
 
     update_corner_radius() {
@@ -162,6 +204,7 @@ export class ApplicationMenus {
     }
 
     disable() {
+        this.subsurfaces.disable();
         [...this.windows.keys()].forEach(meta_window => this.untrack(meta_window));
         this.connections.disconnect_all();
         delete this.mutter_gsettings;

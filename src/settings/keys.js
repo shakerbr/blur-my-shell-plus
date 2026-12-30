@@ -110,6 +110,7 @@ export const KEYS = [
             { type: Type.AS, name: "native-transparent-apps" },
             { type: Type.B, name: "blur-menus" },
             { type: Type.I, name: "menu-corner-radius" },
+            { type: Type.I, name: "menu-opacity" },
             { type: Type.B, name: "enable-all" },
             { type: Type.AS, name: "whitelist" },
             { type: Type.AS, name: "blacklist" },

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.4.1 (2026-12-30)
+
+- **Non-GTK Application Menu Opacity (`menu-opacity`):** Added **Applications → Menu opacity** (`menu-opacity`, range `50–255`, default `220`, visible when **Blur menus** is on) so opaque Wayland `xdg_popup` menus (Chrome, Electron/VS Code, Firefox, Qt) get smooth frosted translucency over live blur while real GTK3/GTK4/libadwaita popovers using CSS transparency are automatically skipped (`255`).
+- **Live Subsurface Bubble Blur for Chromium / Electron (`subsurface_blur.js`):** Added `SubsurfaceBlurEffect` + `SubsurfacePopups` (using `Clutter.LayerNode.new_to_framebuffer` with zero private Mutter APIs) to live-blur floating `WaylandBubble` subsurfaces — including Chrome's Omnibox dropdown, Site Info, Profile, Extensions, Downloads, Tab Search, Bookmarks star, and Passwords — masked cleanly via `smoothstep(0.35, 0.65, a)` to preserve crisp outer drop shadows and Omnibox's transparent URL-bar cutout while letting rectangular opaque video/WebGL surfaces pass through untouched.
+- **Maximized Chromium Titlebar, GTK3 Titlebars & GTK4 Widget Contrast Fixes:** Broadened `.chromium` frosted tab-bar styling to `headerbar.titlebar.chromium` (keeping `solid-csd` opaque) so restored and maximized Chrome titlebars render identically; fixed GTK3 `headerbar` / `.titlebar` (focused and `:backdrop`) to match window `alpha(@theme_bg_color, 0.75)` instead of `0%` clear glass (keeping nested `.titlebar headerbar` and `.sidebar` transparent); and added `.chromium`-scoped contrast fixes (`mix(@theme_selected_bg_color, @theme_fg_color, 0.45)`) for checked toggle switches, dialog links, sliders, and scrollbars across dark and light GTK themes.
+
 ## v1.4.0 (2026-12-30)
 
 - **Core Upstream Upgrade — Blur my Shell `v78` → `v81`:** Rebased onto BMS v81 (fused Dual Kawase Blur passes, adaptive brightness, `opaque-when-above`, improved panel/dock/popup handling, and native `Cogl.Primitive` GPU triangle-strip deformation mesh), cleanly preserving all Blur my Shell Plus features.

@@ -89,6 +89,7 @@ export const Applications = GObject.registerClass({
         this._add_whitelist.connect('clicked', () => this.add_window(this._lists.whitelist));
         this._add_blacklist.connect('clicked', () => this.add_window(this._lists.blacklist));
 
+        this._add_menu_opacity_row();
         this._add_gtk_transparency_group();
 
         this.add_windows_from_settings();
@@ -97,6 +98,34 @@ export const Applications = GObject.registerClass({
             this.remove_all_windows();
             this.add_windows_from_settings();
         });
+    }
+
+    _add_menu_opacity_row() {
+        const menuOpacityRow = new Adw.SpinRow({
+            title: 'Menu opacity',
+            subtitle: 'Opacity of non-GTK application menus (Chrome, Electron, Firefox, Qt) over blur (255 = opaque)',
+            adjustment: new Gtk.Adjustment({
+                lower: 50,
+                upper: 255,
+                step_increment: 5,
+                page_increment: 15,
+                value: this.preferences.applications.MENU_OPACITY,
+            }),
+        });
+
+        bind_settings(this.preferences.applications, [
+            ['menu-opacity', menuOpacityRow, 'value'],
+        ]);
+
+        this._blur_menus.bind_property(
+            'active', menuOpacityRow, 'visible',
+            GObject.BindingFlags.SYNC_CREATE
+        );
+
+        let group = this._blur_menus.get_parent();
+        while (group && !(group instanceof Adw.PreferencesGroup))
+            group = group.get_parent();
+        group?.add(menuOpacityRow);
     }
 
     _add_gtk_transparency_group() {
