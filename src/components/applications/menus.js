@@ -27,10 +27,24 @@ export class ApplicationMenus {
         this.connections = new Connections();
         // every window can turn out to be a menu, the blurred ones are mapped to their blur
         this.windows = new Map();
+        this._opacityResolved = null;
     }
 
     enable() {
         this.mutter_gsettings = new Gio.Settings({ schema: 'org.gnome.mutter' });
+        this.subsurfaces.enable();
+        this._opacityResolved = this.window_opacity?.on_resolved?.(pid => {
+            this.windows.forEach((menu, meta_window) => {
+                const win_pid = meta_window.get_pid?.() ?? 0;
+                const root_pid = meta_window.find_root_ancestor?.()?.get_pid?.() ?? 0;
+                if (win_pid !== pid && root_pid !== pid)
+                    return;
+                if (menu)
+                    this._apply_opacity(meta_window);
+                if (win_pid === pid)
+                    this.subsurfaces.track_window(meta_window);
+            });
+        });
 
         global.get_window_actors().forEach(window_actor => this.track(window_actor.meta_window));
         this.connections.connect(
@@ -170,6 +184,7 @@ export class ApplicationMenus {
         const menu = this.windows.get(meta_window);
         this.windows.delete(meta_window);
         this.connections.disconnect_all_for(meta_window);
+        this.window_opacity?.forget_window(meta_window);
         if (!menu)
             return;
 
@@ -187,14 +202,14 @@ export class ApplicationMenus {
             if (menu)
                 this._apply_opacity(meta_window);
         });
-        this.subsurfaces.redraw_all();
+        this.subsurfaces.update_opacity();
     }
 
     update_pipeline() {
         this.windows.forEach(menu => menu?.pipeline.change_pipeline_to(
             get_pipeline_id(this.settings.applications)
         ));
-        this.subsurfaces.redraw_all();
+        this.subsurfaces.update_pipeline();
     }
 
     update_corner_radius() {
@@ -204,6 +219,10 @@ export class ApplicationMenus {
     }
 
     disable() {
+        if (this._opacityResolved) {
+            this._opacityResolved();
+            this._opacityResolved = null;
+        }
         this.subsurfaces.disable();
         [...this.windows.keys()].forEach(meta_window => this.untrack(meta_window));
         this.connections.disconnect_all();

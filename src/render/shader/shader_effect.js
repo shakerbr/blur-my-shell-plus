@@ -20,6 +20,7 @@ export const SurfaceShaderEffect = GObject.registerClass({
         super._init();
         this.target = null;
         this.sourceValid = false;
+        this.appliedCaptureGeneration = -1;
         this.fusedInto = null;
     }
 
@@ -112,6 +113,21 @@ export const SurfaceShaderEffect = GObject.registerClass({
         return bounds;
     }
 
+    _captureInput(actor) {
+        const capture = actor._bms_capture_effect;
+        if (!capture?.enabled || actor.is_in_clone_paint())
+            return null;
+        const effects = actor.get_effects();
+        const index = effects.indexOf(this);
+        if (index < 0)
+            return null;
+        for (let i = index + 1; i < effects.length; i++) {
+            if (effects[i].enabled)
+                return null;
+        }
+        return capture;
+    }
+
     vfunc_paint(node, paintContext, flags) {
         const actor = this.get_actor();
         if (this.fusedInto) {
@@ -137,7 +153,11 @@ export const SurfaceShaderEffect = GObject.registerClass({
         // outside of a stage view, like in a screencast, the input from the last view paint is reused
         const refreshes_input = framebuffer !== null
             && (actor._bms_live_input || flags & Clutter.EffectPaintFlags.ACTOR_DIRTY);
-        if (!this.sourceValid || refreshes_input) {
+        const capture = this._captureInput(actor);
+        const captureUnchanged = capture !== null
+            && this.sourceValid
+            && this.appliedCaptureGeneration === capture.captureGeneration;
+        if (!this.sourceValid || (refreshes_input && !captureUnchanged)) {
             const layer = Clutter.LayerNode.new_to_framebuffer(
                 this.target.framebuffer, this.target.pipeline);
             layer.set_name('BmsShader input');
@@ -145,6 +165,7 @@ export const SurfaceShaderEffect = GObject.registerClass({
             node.add_child(layer);
             // a clone draws its own capture, which can't stand for the actor in a later paint
             this.sourceValid = !actor.is_in_clone_paint();
+            this.appliedCaptureGeneration = capture ? capture.captureGeneration : -1;
         }
         this.vfunc_paint_target(node, paintContext);
     }
@@ -178,6 +199,7 @@ export const SurfaceShaderEffect = GObject.registerClass({
     releaseTargets() {
         this.target = null;
         this.sourceValid = false;
+        this.appliedCaptureGeneration = -1;
     }
 
     vfunc_set_actor(actor) {

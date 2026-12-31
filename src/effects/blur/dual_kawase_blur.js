@@ -65,6 +65,7 @@ const DualKawaseBlurEffectClass = utils.IS_IN_PREFERENCES ? null : GObject.regis
         this.context = null;
         this.appliedSampling = null;
         this.blurValid = false;
+        this.appliedCaptureGeneration = -1;
         this.appliedOutputUniforms = null;
         this.hiddenRelease = new DelayedRelease(() => this.releaseTargets());
         this.sourceRelease = new DelayedRelease(() => this.releaseSourceTarget());
@@ -439,10 +440,16 @@ const DualKawaseBlurEffectClass = utils.IS_IN_PREFERENCES ? null : GObject.regis
         // outside of a stage view, like in a screencast, the blur from the last view paint is reused
         const refreshes_input = framebuffer !== null
             && (actor._bms_live_input || flags & Clutter.EffectPaintFlags.ACTOR_DIRTY);
-        if (!this.blurValid || refreshes_input) {
+        const capture = input ? this.backdrop : null;
+        const captureUnchanged = capture !== null
+            && this.blurValid
+            && !actor.is_in_clone_paint()
+            && this.appliedCaptureGeneration === capture.captureGeneration;
+        if (!this.blurValid || (refreshes_input && !captureUnchanged)) {
             this.addBlurPasses(node, actor, inputBounds, passes, blend, input);
             // a clone blurs its own capture, which can't stand for the actor in a later paint
             this.blurValid = !actor.is_in_clone_paint();
+            this.appliedCaptureGeneration = capture ? capture.captureGeneration : -1;
         }
 
         this.updateOutputUniforms(actor, inputBounds, framebuffer);
@@ -507,6 +514,7 @@ const DualKawaseBlurEffectClass = utils.IS_IN_PREFERENCES ? null : GObject.regis
         this.appliedSampling = null;
         this.appliedOutputUniforms = null;
         this.blurValid = false;
+        this.appliedCaptureGeneration = -1;
     }
 
     /// Kept while the surface switches between being drawn from its capture and from its own

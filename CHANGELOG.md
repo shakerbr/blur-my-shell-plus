@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.4.2 (2026-12-31)
+
+- **Empty-Pipeline Fast Path (`dynamic_surface.js`):** Automatically disables `captureEffect`, hides `contentActor`, and releases GPU targets when a surface pipeline has zero effects and no active corner rounding (e.g., an empty `panel` pipeline), re-enabling and repainting immediately on pipeline or corner updates.
+- **Safe `captureGeneration` Blur Reuse (`capture.js`, `dual_kawase_blur.js`, `shader_effect.js`):** Tracks a monotonic `captureGeneration` incremented only on real capture blits, deformed captures, target switches, reallocations, or invalidations, allowing `DualKawaseBlur` and `SurfaceShaderEffect` to skip redundant input/blur passes when the captured backdrop has not changed (clone paints stay isolated and output uniforms still update every frame).
+- **Single Async Per-PID `/proc` Probe (`window_opacity.js`, `applications/index.js`, `menus.js`, `subsurface_blur.js`):** Replaces duplicate synchronous `/proc/<pid>/maps` reads with one cancellable async per-PID probe (reading Snap `environ` asynchronously only when needed), refcounted cleanup on window unmanage, and scoped `on_resolved` callbacks that reconcile opacity/subsurface tracking for matching windows (`meta_window` or root ancestor PID) without redrawing unrelated bubbles.
+- **Cached Subsurface Blur Settings & Geometry Dedup (`subsurface_blur.js`, `capture.js`):** Caches `menuOpacity`, blur `radius`, and `brightness` in `SubsurfacePopups` (refreshed in `enable()`, on opacity/pipeline updates, and on `changed::pipelines`) to remove per-frame GSettings/pipeline lookups from `vfunc_paint_node()`, and reuses exported `framebufferCorners` / `geometryFromCorners` from `capture.js`.
+- **One-Shot `'damaged'` Hook (`windowTracker.js`):** Replaces the permanent per-window `'damaged'` signal listener in `RoundedWindow` with a self-disconnecting one-shot hook armed only on maximize/fullscreen transitions, keeping rounded-corner state sync accurate without firing up to 60×/sec during typing, scrolling, or video.
+- **Unmapped Sharp-Buffer VRAM Release (`sharpRoundedCornersEffect.js`):** Watches `notify::mapped` on the effect actor and schedules `DelayedRelease` to free sharp rounded-corner textures after 5 s while unmapped, cancelling cleanly on remap or actor detach.
+
 ## v1.4.1 (2026-12-30)
 
 - **Non-GTK Application Menu Opacity (`menu-opacity`):** Added **Applications → Menu opacity** (`menu-opacity`, range `50–255`, default `220`, visible when **Blur menus** is on) so opaque Wayland `xdg_popup` menus (Chrome, Electron/VS Code, Firefox, Qt) get smooth frosted translucency over live blur while real GTK3/GTK4/libadwaita popovers using CSS transparency are automatically skipped (`255`).

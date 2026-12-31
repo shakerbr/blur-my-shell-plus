@@ -2,6 +2,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 // BMS-GTK-PATCH v2
 
+Gio._promisify(Gio.File.prototype, 'load_contents_async');
+
 export const BLUR_ACTOR_NAME = 'bms-application-blurred-widget';
 
 const DEBUG = false; // logs: journalctl -f -o cat /usr/bin/gnome-shell | grep BMS-GTK
@@ -62,14 +64,12 @@ export class WindowOpacity {
         return null;
     }
 
-    _snap_has_transparent_css(pid, gtk_lib) {
+    async _snap_has_transparent_css(pid, gtk_lib, cancellable) {
         const gtk_dir = gtk_lib.includes('gtk-4') ? 'gtk-4.0' : 'gtk-3.0';
         try {
-            const [ok, bytes] = Gio.File
+            const [bytes] = await Gio.File
                 .new_for_path(`/proc/${pid}/environ`)
-                .load_contents(null);
-            if (!ok)
-                return false;
+                .load_contents_async(cancellable);
 
             const xdg = TEXT_DECODER
                 .decode(bytes)
@@ -84,30 +84,109 @@ export class WindowOpacity {
         }
     }
 
-    _maps_say_gtk(pid, check_snap_css) {
-        try {
-            const [ok, bytes] = Gio.File
-                .new_for_path(`/proc/${pid}/maps`)
-                .load_contents(null);
-            if (!ok)
-                return [false, 'maps unreadable', false];
+    _maps_say_gtk(entry, check_snap_css) {
+        if (!entry.mapsOk)
+            return [false, entry.mapsError || 'maps unreadable', false];
+        if (!entry.gtkLib)
+            return [false, 'no gtk lib loaded', false];
+        if (entry.nonGtkMarker)
+            return [false, `non-gtk marker: ${entry.nonGtkMarker}`, true];
+        if (check_snap_css && entry.hasSnap && !entry.snapHasCss)
+            return [false, 'snap gtk without transparent_bg.css', true];
+        return [true, `${entry.gtkLib}, no non-gtk marker`, true];
+    }
 
-            const maps = TEXT_DECODER.decode(bytes);
-            const gtk_lib = GTK_LIBS.find(lib => maps.includes(lib));
-            if (!gtk_lib)
-                return [false, 'no gtk lib loaded', false];
-
-            const marker = NON_GTK_MARKERS.find(m => maps.includes(m));
-            if (marker)
-                return [false, `non-gtk marker: ${marker}`, true];
-
-            if (check_snap_css && maps.includes('/snap/') && !this._snap_has_transparent_css(pid, gtk_lib))
-                return [false, 'snap gtk without transparent_bg.css', true];
-
-            return [true, `${gtk_lib}, no non-gtk marker`, true];
-        } catch (e) {
-            return [false, `maps error: ${e.message}`, false];
+    _pid_entry(pid, meta_window) {
+        let entry = this.pid_cache.get(pid);
+        if (!entry) {
+            entry = {
+                ready: false,
+                isGtk: false,
+                isChromium: false,
+                mapsOk: false,
+                mapsError: null,
+                gtkLib: null,
+                nonGtkMarker: null,
+                hasSnap: false,
+                snapHasCss: false,
+            };
+            this.pid_cache.set(pid, entry);
+            if (meta_window)
+                this._remember_pid_window(pid, meta_window);
+            this._probe_pid(pid, entry);
+        } else if (meta_window) {
+            this._remember_pid_window(pid, meta_window);
         }
+        return entry;
+    }
+
+    _remember_pid_window(pid, meta_window) {
+        let windows = this.pid_windows.get(pid);
+        if (!windows) {
+            windows = new Set();
+            this.pid_windows.set(pid, windows);
+        }
+        windows.add(meta_window);
+        this.window_pids.set(meta_window, pid);
+    }
+
+    async _probe_pid(pid, entry) {
+        const cancellable = this._cancellable;
+        try {
+            const [bytes] = await Gio.File
+                .new_for_path(`/proc/${pid}/maps`)
+                .load_contents_async(cancellable);
+            const maps = TEXT_DECODER.decode(bytes);
+            entry.mapsOk = true;
+            entry.isChromium = CHROMIUM_MARKERS.some(marker => maps.includes(marker));
+            entry.gtkLib = GTK_LIBS.find(lib => maps.includes(lib)) ?? null;
+            if (entry.gtkLib) {
+                entry.nonGtkMarker = NON_GTK_MARKERS.find(m => maps.includes(m)) ?? null;
+                if (!entry.nonGtkMarker && maps.includes('/snap/')) {
+                    entry.hasSnap = true;
+                    entry.snapHasCss = await this._snap_has_transparent_css(
+                        pid, entry.gtkLib, cancellable
+                    );
+                }
+            }
+            entry.isGtk = Boolean(entry.gtkLib)
+                && !entry.nonGtkMarker
+                && !(entry.hasSnap && !entry.snapHasCss);
+        } catch (e) {
+            if (cancellable.is_cancelled())
+                return;
+            entry.mapsError = `maps error: ${e.message}`;
+        }
+        if (cancellable.is_cancelled() || this.pid_cache.get(pid) !== entry)
+            return;
+        entry.ready = true;
+        for (const callback of [...this._resolved_callbacks]) {
+            try {
+                callback(pid, entry);
+            } catch (_) {}
+        }
+    }
+
+    on_resolved(callback) {
+        this._resolved_callbacks.add(callback);
+        return () => this._resolved_callbacks.delete(callback);
+    }
+
+    forget_window(meta_window) {
+        if (!meta_window)
+            return;
+        const pid = this.window_pids.get(meta_window);
+        if (!pid)
+            return;
+        this.window_pids.delete(meta_window);
+        const windows = this.pid_windows.get(pid);
+        if (!windows)
+            return;
+        windows.delete(meta_window);
+        if (windows.size > 0)
+            return;
+        this.pid_windows.delete(pid);
+        this.pid_cache.delete(pid);
     }
 
     _window_ids(window_actor) {
@@ -140,31 +219,16 @@ export class WindowOpacity {
     }
 
     _is_chromium(window_actor) {
-        if (this.chromium_cache.has(window_actor))
-            return this.chromium_cache.get(window_actor);
-
-        const pid = window_actor?.meta_window?.get_pid?.() ?? 0;
-        let matched = false;
-        if (pid > 0) {
-            try {
-                const [ok, bytes] = Gio.File
-                    .new_for_path(`/proc/${pid}/maps`)
-                    .load_contents(null);
-                if (ok) {
-                    const maps = TEXT_DECODER.decode(bytes);
-                    matched = CHROMIUM_MARKERS.some(marker => maps.includes(marker));
-                }
-            } catch (_) {}
-        }
-        this.chromium_cache.set(window_actor, matched);
-        return matched;
+        const win = window_actor?.meta_window;
+        const pid = win?.get_pid?.() ?? 0;
+        if (pid <= 0)
+            return false;
+        const entry = this._pid_entry(pid, win);
+        return entry.ready ? entry.isChromium : false;
     }
 
     _is_gtk(window_actor) {
-        if (this.gtk_cache.has(window_actor))
-            return this.gtk_cache.get(window_actor);
-
-        const win = window_actor.meta_window;
+        const win = window_actor?.meta_window;
         if (!win)
             return false;
 
@@ -174,41 +238,56 @@ export class WindowOpacity {
         const sandbox_id = raw_sandbox_id.toLowerCase();
         const ids = this._window_ids(window_actor);
 
-        let result, reason;
+        let result = false, reason = '';
 
         if (ids.some(id => FORCE_OPACITY.includes(id))) {
             [result, reason] = [false, 'FORCE_OPACITY'];
         } else if (ids.some(id => FORCE_GTK.includes(id))) {
             [result, reason] = [true, 'FORCE_GTK'];
         } else {
-            const runtime = raw_sandbox_id ? this._flatpak_runtime(raw_sandbox_id) : null;
             const pid = win.get_pid?.() ?? 0;
 
             if (pid > 0) {
-                let conclusive;
-                [result, reason, conclusive] = this._maps_say_gtk(pid, !runtime);
-                if (!conclusive && runtime && GTK_RUNTIMES.some(r => runtime.startsWith(r)))
-                    [result, reason] = [true, `flatpak runtime ${runtime} (${reason})`];
-                else if (runtime && !reason.includes(runtime))
-                    reason += ` (flatpak runtime ${runtime})`;
-            } else if (runtime && GTK_RUNTIMES.some(r => runtime.startsWith(r))) {
-                [result, reason] = [true, `flatpak runtime ${runtime}`];
+                const entry = this._pid_entry(pid, win);
+                if (!entry.ready)
+                    return false;
+
+                if (entry.isGtk) {
+                    [result, reason] = [true, `${entry.gtkLib}, no non-gtk marker`];
+                } else if (entry.gtkLib && entry.nonGtkMarker) {
+                    [result, reason] = [false, `non-gtk marker: ${entry.nonGtkMarker}`];
+                } else {
+                    const runtime = raw_sandbox_id
+                        ? this._flatpak_runtime(raw_sandbox_id) : null;
+                    let conclusive;
+                    [result, reason, conclusive] = this._maps_say_gtk(entry, !runtime);
+                    if (!conclusive && runtime && GTK_RUNTIMES.some(r => runtime.startsWith(r)))
+                        [result, reason] = [true, `flatpak runtime ${runtime} (${reason})`];
+                    else if (runtime && !reason.includes(runtime))
+                        reason += ` (flatpak runtime ${runtime})`;
+                }
             } else {
-                [result, reason] = [false, 'no pid'];
+                const runtime = raw_sandbox_id ? this._flatpak_runtime(raw_sandbox_id) : null;
+                if (runtime && GTK_RUNTIMES.some(r => runtime.startsWith(r)))
+                    [result, reason] = [true, `flatpak runtime ${runtime}`];
+                else
+                    [result, reason] = [false, 'no pid'];
             }
         }
 
         log(`${wm_class || gtk_app_id || '?'} [${sandbox_id || 'no sandbox'}] -> ${result ? 'GTK (skipped)' : 'faded'}: ${reason}`);
-        this.gtk_cache.set(window_actor, result);
         return result;
     }
 
     constructor(settings = null) {
         this.settings = settings;
         this.originals = new WeakMap();
-        this.gtk_cache = new WeakMap();
         this.native_cache = new WeakMap();
-        this.chromium_cache = new WeakMap();
+        this.pid_cache = new Map();
+        this.pid_windows = new Map();
+        this.window_pids = new WeakMap();
+        this._resolved_callbacks = new Set();
+        this._cancellable = new Gio.Cancellable();
     }
 
     /// A window has no actor before it is mapped and after it is unmanaged, and then nothing is shown
@@ -288,16 +367,22 @@ export class WindowOpacity {
             this.originals.delete(window_actor);
     }
 
+    _clear_probe_cache() {
+        this._cancellable.cancel();
+        this._cancellable = new Gio.Cancellable();
+        this.pid_cache = new Map();
+        this.pid_windows = new Map();
+        this.window_pids = new WeakMap();
+    }
+
     clear_gtk_cache() {
-        this.gtk_cache = new WeakMap();
+        this._clear_probe_cache();
         this.native_cache = new WeakMap();
-        this.chromium_cache = new WeakMap();
     }
 
     clear() {
+        this._clear_probe_cache();
         this.originals = new WeakMap();
-        this.gtk_cache = new WeakMap();
         this.native_cache = new WeakMap();
-        this.chromium_cache = new WeakMap();
     }
 }

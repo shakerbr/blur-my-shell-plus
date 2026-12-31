@@ -15,6 +15,7 @@ import GObject from 'gi://GObject';
 import Graphene from 'gi://Graphene';
 
 import {CODE, DECLARATIONS, lookUniforms, newTexture} from './roundedCornersEffect.js';
+import {DelayedRelease} from '../../render/delayed_release.js';
 
 // Buffers kept at once, such as the desktop's, the overview's, its workspace thumbnail's and the app grid's.
 const BUFFERS = 4;
@@ -69,6 +70,9 @@ class SharpRoundedCornersEffect extends Clutter.Effect {
         this._wokeAt = 0;
         this._point = new Graphene.Vec4();
         this._color = new Cogl.Color();
+        this._mappedActor = null;
+        this._mappedId = 0;
+        this._mappedRelease = new DelayedRelease(() => this._release());
     }
 
     /**
@@ -93,8 +97,25 @@ class SharpRoundedCornersEffect extends Clutter.Effect {
     }
 
     vfunc_set_actor(actor) {
+        if (this._mappedActor && this._mappedId) {
+            this._mappedActor.disconnect(this._mappedId);
+            this._mappedId = 0;
+            this._mappedActor = null;
+        }
+        this._mappedRelease.cancel();
         this._release();
         super.vfunc_set_actor(actor);
+        if (!actor)
+            return;
+        this._mappedActor = actor;
+        this._mappedId = actor.connect('notify::mapped', () => {
+            if (actor.mapped)
+                this._mappedRelease.cancel();
+            else
+                this._mappedRelease.queue();
+        });
+        if (!actor.mapped)
+            this._mappedRelease.queue();
     }
 
     vfunc_set_enabled(enabled) {

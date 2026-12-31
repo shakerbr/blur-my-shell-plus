@@ -6,6 +6,10 @@ import St from 'gi://St';
 
 import { Connections } from '../../conveniences/connections.js';
 import { get_pipeline_id } from '../../conveniences/style.js';
+import {
+    framebufferCorners,
+    geometryFromCorners,
+} from '../../render/backdrop/capture.js';
 import { get_view_framebuffer } from '../../render/backdrop/painted_view.js';
 import { addRectangle, setPaintOpacity } from '../../render/paint_nodes.js';
 import { getKawaseConfiguration } from '../../effects/blur/kawase_sampling.js';
@@ -37,7 +41,6 @@ import {
 const SUBSURFACE_BLUR_NAME = 'bms-subsurface-blur';
 const MASK_REGION = 'mask_region';
 const MIN_BUBBLE_SIZE = 32;
-const PIXEL_EPSILON = 1 / 1024;
 const DEFAULT_RADIUS = 30;
 const DEFAULT_BRIGHTNESS = 0.7;
 
@@ -88,57 +91,6 @@ vec4 out_color = fg + backdrop * (1.0 - fg.a);
 cogl_color_out = out_color * cogl_color_in.a;
 `;
 
-function framebufferCorners(actor, framebuffer) {
-    const m = framebuffer.get_modelview_matrix()
-        .multiply(framebuffer.get_projection_matrix())
-        .to_float();
-    const viewportX = framebuffer.get_viewport_x();
-    const viewportY = framebuffer.get_viewport_y();
-    const viewportWidth = framebuffer.get_viewport_width();
-    const viewportHeight = framebuffer.get_viewport_height();
-    return [[0, 0], [actor.width, 0], [0, actor.height], [actor.width, actor.height]]
-        .map(([x, y]) => {
-            const w = x * m[3] + y * m[7] + m[15];
-            return [
-                viewportX + ((x * m[0] + y * m[4] + m[12]) / w + 1) * viewportWidth / 2,
-                viewportY + (1 - (x * m[1] + y * m[5] + m[13]) / w) * viewportHeight / 2,
-            ];
-        });
-}
-
-function geometryFromCorners(corners, framebuffer) {
-    if (!corners.flat().every(Number.isFinite))
-        return null;
-
-    const xs = corners.map(point => point[0]);
-    const ys = corners.map(point => point[1]);
-    const sourceX = Math.floor(Math.min(...xs) + PIXEL_EPSILON);
-    const sourceY = Math.floor(Math.min(...ys) + PIXEL_EPSILON);
-    const width = Math.max(1, Math.ceil(Math.max(...xs) - PIXEL_EPSILON) - sourceX);
-    const height = Math.max(1, Math.ceil(Math.max(...ys) - PIXEL_EPSILON) - sourceY);
-
-    const clippedSourceX = Math.max(0, sourceX);
-    const clippedSourceY = Math.max(0, sourceY);
-    const destinationX = clippedSourceX - sourceX;
-    const destinationY = clippedSourceY - sourceY;
-    const copyWidth = Math.max(0, Math.min(
-        width - destinationX,
-        framebuffer.get_width() - clippedSourceX
-    ));
-    const copyHeight = Math.max(0, Math.min(
-        height - destinationY,
-        framebuffer.get_height() - clippedSourceY
-    ));
-
-    return {
-        sourceX, sourceY,
-        clippedSourceX, clippedSourceY,
-        destinationX, destinationY,
-        copyWidth, copyHeight,
-        width, height,
-    };
-}
-
 function getBlurParams(settings) {
     const manager = global.blur_my_shell?._pipelines_manager;
     const pipelineId = get_pipeline_id(settings.applications);
@@ -165,9 +117,9 @@ function getBlurParams(settings) {
 const SubsurfaceBlurEffect = GObject.registerClass({
     GTypeName: 'BmsSubsurfaceBlurEffect',
 }, class SubsurfaceBlurEffect extends Clutter.Effect {
-    _init(settings, windowActor, container) {
+    _init(popups, windowActor, container) {
         super._init();
-        this._settings = settings;
+        this._popups = popups;
         this._windowActor = windowActor;
         this._container = container;
         this._captureTarget = null;
@@ -384,14 +336,15 @@ const SubsurfaceBlurEffect = GObject.registerClass({
 
     vfunc_paint_node(node, paintContext, _flags) {
         const actor = this.get_actor();
-        const menuOpacity = this._settings.applications.MENU_OPACITY;
+        const menuOpacity = this._popups.menuOpacity;
         if (!actor || menuOpacity >= 255 || actor.is_in_clone_paint() || !this._isEligibleBubble(actor)) {
             node.add_child(new Clutter.ActorNode(actor, -1));
             return;
         }
 
         const fb = get_view_framebuffer(paintContext);
-        const { radius, brightness } = getBlurParams(this._settings);
+        const radius = this._popups.radius;
+        const brightness = this._popups.brightness;
 
         if (fb) {
             const corners = framebufferCorners(actor, fb);
@@ -417,8 +370,8 @@ const SubsurfaceBlurEffect = GObject.registerClass({
             blitFramebuffer(
                 fb,
                 this._captureTarget.framebuffer,
-                geom.clippedSourceX,
-                geom.clippedSourceY,
+                geom.sourceX,
+                geom.sourceY,
                 geom.destinationX,
                 geom.destinationY,
                 geom.copyWidth,
@@ -495,6 +448,24 @@ export class SubsurfacePopups {
         this.trackedWindows = new Set();
         this.watchedContainers = new Set();
         this.blurredSubsurfaces = new Set();
+        this._pipelinesChangedId = 0;
+        this._refreshCache();
+    }
+
+    _refreshCache() {
+        this.menuOpacity = this.settings.applications.MENU_OPACITY;
+        const { radius, brightness } = getBlurParams(this.settings);
+        this.radius = radius;
+        this.brightness = brightness;
+    }
+
+    enable() {
+        this._refreshCache();
+        if (!this._pipelinesChangedId) {
+            this._pipelinesChangedId = this.settings.settings.connect(
+                'changed::pipelines', () => this.update_pipeline()
+            );
+        }
     }
 
     track_window(meta_window) {
@@ -580,7 +551,7 @@ export class SubsurfacePopups {
 
         child.add_effect_with_name(
             SUBSURFACE_BLUR_NAME,
-            new SubsurfaceBlurEffect(this.settings, window_actor, container)
+            new SubsurfaceBlurEffect(this, window_actor, container)
         );
         this.blurredSubsurfaces.add(child);
         this.connections.connect(child, 'destroy', () => {
@@ -625,7 +596,21 @@ export class SubsurfacePopups {
         });
     }
 
+    update_opacity() {
+        this._refreshCache();
+        this.redraw_all();
+    }
+
+    update_pipeline() {
+        this._refreshCache();
+        this.redraw_all();
+    }
+
     disable() {
+        if (this._pipelinesChangedId) {
+            this.settings.settings.disconnect(this._pipelinesChangedId);
+            this._pipelinesChangedId = 0;
+        }
         [...this.blurredSubsurfaces].forEach(sub => this._detach_subsurface(sub));
         [...this.watchedContainers].forEach(container => this._unwatch_container(container));
         [...this.trackedWindows].forEach(win => this.untrack_window(win));

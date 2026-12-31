@@ -28,6 +28,7 @@ export class DynamicPipeline {
         this.allocationId = 0;
         this.container = null;
         this.ownsActor = false;
+        this._outputActive = true;
     }
 
     create_actor(name) {
@@ -68,8 +69,10 @@ export class DynamicPipeline {
             this.hiddenId = 0;
         });
 
+        this._outputActive = true;
         this.captureEffect = new BackdropCaptureEffect(this.contentActor, this.hiddenRelease);
         this.actor.add_effect(this.captureEffect);
+        this._syncOutputState();
         return this.actor;
     }
 
@@ -109,6 +112,7 @@ export class DynamicPipeline {
         }
         this.connectPipelineChanged();
         this.set_opacity_factor(this.opacityFactor, true);
+        this._syncOutputState();
     }
 
     create_background_with_effect(container, name) {
@@ -149,6 +153,29 @@ export class DynamicPipeline {
         return this.pipeline?.effects ?? [];
     }
 
+    get _roundingActive() {
+        const effect = this.roundedPipeline?.effect;
+        return Boolean(effect && effect.enabled && !effect.straight_corners
+            && effect.radius > 0 && (effect.corners_top || effect.corners_bottom));
+    }
+
+    _syncOutputState() {
+        if (!this.captureEffect || !this.contentActor)
+            return;
+        const active = this.effects.length > 0 || this._roundingActive;
+        if (active === this._outputActive)
+            return;
+        this._outputActive = active;
+        this.captureEffect.enabled = active;
+        if (active) {
+            this.contentActor.show();
+            this.repaint_effect();
+        } else {
+            this.contentActor.hide();
+            this.releaseTextures();
+        }
+    }
+
     change_pipeline_to(pipelineId) {
         this.disconnectPipelineChanged();
         this.pipeline?.change_pipeline_to(pipelineId);
@@ -156,6 +183,7 @@ export class DynamicPipeline {
         this.roundedPipeline?.update();
         this.connectPipelineChanged();
         this.set_opacity_factor(this.opacityFactor, true);
+        this._syncOutputState();
     }
 
     connectPipelineChanged() {
@@ -167,7 +195,10 @@ export class DynamicPipeline {
         this.pipelineChangedIds.push(
             this.pipelinesManager.connect(
                 `${pipelineId}::pipeline-updated`,
-                () => this.set_opacity_factor(this.opacityFactor, true)
+                () => {
+                    this.set_opacity_factor(this.opacityFactor, true);
+                    this._syncOutputState();
+                }
             ),
             this.pipelinesManager.connect(
                 `${pipelineId}::pipeline-destroyed`,
@@ -175,6 +206,7 @@ export class DynamicPipeline {
                     this.pipelineId = this.pipeline.pipeline_id;
                     this.connectPipelineChanged();
                     this.set_opacity_factor(this.opacityFactor, true);
+                    this._syncOutputState();
                 }
             )
         );
@@ -228,6 +260,7 @@ export class DynamicPipeline {
     set_straight_corners(straightCorners) {
         this.straightCorners = straightCorners;
         this.roundedPipeline?.setStraightCorners(straightCorners);
+        this._syncOutputState();
     }
 
     set_corner_radius(cornerRadius) {
@@ -235,12 +268,13 @@ export class DynamicPipeline {
             return;
         this.cornerRadius = cornerRadius;
         this.roundedPipeline?.update();
+        this._syncOutputState();
     }
 
     /// A hidden surface, like the blur of a window on another workspace, doesn't need its textures.
     releaseTextures() {
-        this.captureEffect.releaseTargets();
-        this.contentActor.get_effects().forEach(effect => effect.releaseTargets());
+        this.captureEffect?.releaseTargets();
+        this.contentActor?.get_effects().forEach(effect => effect.releaseTargets());
     }
 
     repaint_effect() {
@@ -271,6 +305,7 @@ export class DynamicPipeline {
         this.captureEffect = null;
         this.pipeline = null;
         this.contentActor = null;
+        this._outputActive = true;
         if (this.ownsActor && this.actor)
             this.actor.destroy();
         this.actor = null;

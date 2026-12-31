@@ -29,6 +29,7 @@ export const ApplicationsBlur = class ApplicationsBlur {
         this.window_opacity = new WindowOpacity(settings);
         this.menus = new ApplicationMenus(settings, effects_manager, this.rules, this.window_opacity);
         this.enabled = false;
+        this._opacityResolved = null;
 
         this.service = new ApplicationsService;
     }
@@ -39,6 +40,14 @@ export const ApplicationsBlur = class ApplicationsBlur {
 
         this._log("blurring applications...");
         this.enabled = true;
+        this._opacityResolved = this.window_opacity.on_resolved(pid => {
+            if (!this.enabled)
+                return;
+            this.meta_windows.forEach(meta_window => {
+                if ((meta_window.get_pid?.() ?? 0) === pid)
+                    this.reconcile_window_visibility(meta_window);
+            });
+        });
 
         this.mutter_gsettings = new Gio.Settings({ schema: 'org.gnome.mutter' });
         connect_system_style_changes(this.connections, () => {
@@ -585,6 +594,7 @@ export const ApplicationsBlur = class ApplicationsBlur {
         this.remove_blur(meta_window);
         this.connections.disconnect_all_for(meta_window);
         this.meta_windows.delete(meta_window);
+        this.window_opacity.forget_window(meta_window);
         if (this.focused_window === meta_window)
             this.focused_window = null;
     }
@@ -607,6 +617,10 @@ export const ApplicationsBlur = class ApplicationsBlur {
             this.untrack_meta_window(meta_window)
         );
 
+        if (this._opacityResolved) {
+            this._opacityResolved();
+            this._opacityResolved = null;
+        }
         this.menus.disable();
         this.connections.disconnect_all();
         this.window_opacity.clear();

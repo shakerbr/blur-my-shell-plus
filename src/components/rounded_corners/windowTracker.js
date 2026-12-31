@@ -255,21 +255,42 @@ class RoundedWindow {
         this._tiling = tilingOf(this._metaWindow);
         this._fullscreen = this._metaWindow.fullscreen;
         this._hdr = actor.peek_stage_views().some(showsHdr);
+        this._damagedId = 0;
 
         const sync = () => this.sync();
         // An X11 window gets its surface, or a new one, after it is created.
-        actor.connectObject('notify::size', sync, 'child-added', sync, 'damaged', () => {
-            if (this._pictureDrawn())
-                this.sync();
-        }, 'stage-views-changed', () => this._syncHdr(), this);
+        actor.connectObject('notify::size', sync, 'child-added', sync,
+            'stage-views-changed', () => this._syncHdr(), this);
         // The Shell finds the window's app again on these, so sync after it.
         this._metaWindow.connectObject('notify::appears-focused', sync, 'notify::window-type', sync,
             'notify::wm-class', sync, GObject.ConnectFlags.AFTER,
-            'notify::gtk-application-id', sync, GObject.ConnectFlags.AFTER, this);
+            'notify::gtk-application-id', sync, GObject.ConnectFlags.AFTER,
+            'notify::maximized-horizontally', () => this._armDamaged(),
+            'notify::maximized-vertically', () => this._armDamaged(),
+            'notify::fullscreen', () => this._armDamaged(), this);
         this.sync();
     }
 
+    _armDamaged() {
+        if (this._damagedId)
+            return;
+        this._damagedId = this._actor.connect('damaged', () => {
+            this._actor.disconnect(this._damagedId);
+            this._damagedId = 0;
+            this._pictureDrawn();
+            this.sync();
+        });
+    }
+
+    _disarmDamaged() {
+        if (!this._damagedId)
+            return;
+        this._actor.disconnect(this._damagedId);
+        this._damagedId = 0;
+    }
+
     destroy() {
+        this._disarmDamaged();
         this._actor.disconnectObject(this);
         this._metaWindow.disconnectObject(this);
         this._texture?.disconnectObject(this);

@@ -44,7 +44,7 @@ const blitFramebuffer = Cogl.Framebuffer.prototype.blit
     ? (source, ...args) => source.blit(...args)
     : Cogl.blit_framebuffer;
 
-function framebufferCorners(actor, framebuffer) {
+export function framebufferCorners(actor, framebuffer) {
     // rows of the modelview-projection matrix, which transforms row vectors
     const m = framebuffer.get_modelview_matrix()
         .multiply(framebuffer.get_projection_matrix())
@@ -100,7 +100,7 @@ function isBackdropOutsideOffscreen(actor) {
     return outermost !== null && !outermost.contains(global.window_group);
 }
 
-function geometryFromCorners(corners, framebuffer) {
+export function geometryFromCorners(corners, framebuffer) {
     if (!corners.flat().every(Number.isFinite))
         return null;
 
@@ -154,6 +154,8 @@ export const BackdropCaptureEffect = GObject.registerClass({
         this.clonesPainted = 0;
         this.viewDestroyIds = new Map();
         this.actorGeometry = null;
+        this.captureGeneration = 0;
+        contentActor._bms_capture_effect = this;
         this.output = new St.Widget();
         this.output.add_constraint(new Clutter.BindConstraint({
             source: contentActor,
@@ -162,6 +164,13 @@ export const BackdropCaptureEffect = GObject.registerClass({
         this.output.add_effect(new BackdropOutputEffect(this));
         this.output.connect('destroy', () => this.output = null);
         contentActor.add_child(this.output);
+    }
+
+    _setTarget(target) {
+        if (this.target === target)
+            return;
+        this.target = target;
+        this.captureGeneration++;
     }
 
     ensureFramebuffer(targets, key, width, height, sourceFramebuffer, view) {
@@ -176,8 +185,9 @@ export const BackdropCaptureEffect = GObject.registerClass({
                 cached.framebuffer.clear4f(Cogl.BufferBit.COLOR, 0, 0, 0, 0);
                 cached.region.update(cached);
                 cached.valid = false;
+                this.captureGeneration++;
             }
-            this.target = cached;
+            this._setTarget(cached);
             return true;
         }
 
@@ -190,7 +200,7 @@ export const BackdropCaptureEffect = GObject.registerClass({
         }
         if (!Number.isFinite(textureWidth) || !Number.isFinite(textureHeight)
             || textureWidth <= 0 || textureHeight <= 0) {
-            this.target = null;
+            this._setTarget(null);
             return false;
         }
 
@@ -204,7 +214,7 @@ export const BackdropCaptureEffect = GObject.registerClass({
             framebuffer.allocate();
             framebuffer.clear4f(Cogl.BufferBit.COLOR, 0, 0, 0, 0);
         } catch (_) {
-            this.target = null;
+            this._setTarget(null);
             return false;
         }
 
@@ -218,7 +228,7 @@ export const BackdropCaptureEffect = GObject.registerClass({
         pipeline.set_layer_wrap_mode(0, Cogl.PipelineWrapMode.CLAMP_TO_EDGE);
         pipeline.add_layer_snippet(0, getCaptureSnippet());
 
-        this.target = {
+        const target = {
             texture, framebuffer, pipeline, context,
             width: textureWidth,
             height: textureHeight,
@@ -228,8 +238,9 @@ export const BackdropCaptureEffect = GObject.registerClass({
             sourceFramebuffer: view ? sourceFramebuffer : null,
             valid: false,
         };
-        this.target.region.update(this.target);
-        targets.set(key, this.target);
+        target.region.update(target);
+        targets.set(key, target);
+        this._setTarget(target);
         if (view && !this.viewDestroyIds.has(view))
             this.viewDestroyIds.set(view, view.connect('destroy', () => this.releaseView(view)));
         return true;
@@ -257,7 +268,7 @@ export const BackdropCaptureEffect = GObject.registerClass({
     releaseView(view) {
         if (this.target && [this.targets.get(view), ...this.cloneTargets.get(view)?.values() ?? []]
             .includes(this.target))
-            this.target = null;
+            this._setTarget(null);
         this.targets.delete(view);
         this.cloneTargets.delete(view);
         view.disconnect(this.viewDestroyIds.get(view));
@@ -291,6 +302,7 @@ export const BackdropCaptureEffect = GObject.registerClass({
                 rect.x - bounds.sourceX, rect.y - bounds.sourceY, rect.width, rect.height);
         }
         drawBackdropMesh(this.target, source, mesh);
+        this.captureGeneration++;
         const covered = coversCapture(rectangles, bounds);
         if (covered) {
             source.needsFullCapture = false;
@@ -310,7 +322,7 @@ export const BackdropCaptureEffect = GObject.registerClass({
         if (!sourceFramebuffer) {
             // like a screenshot taken while another extension copies the surface every frame
             if (this.target?.inClone && !actor.is_in_clone_paint())
-                this.target = this.onScreenTarget();
+                this._setTarget(this.onScreenTarget());
             node.add_child(new Clutter.ActorNode(actor, -1));
             return;
         }
@@ -324,7 +336,7 @@ export const BackdropCaptureEffect = GObject.registerClass({
         if (inClone && actor.mapped && !Main.overview.visible) {
             const onScreen = this.onScreenTarget();
             if (onScreen) {
-                this.target = onScreen;
+                this._setTarget(onScreen);
                 node.add_child(new Clutter.ActorNode(actor, -1));
                 return;
             }
@@ -388,6 +400,7 @@ export const BackdropCaptureEffect = GObject.registerClass({
             this.actorGeometry, offscreenCorner, actor.get_resource_scale()
         );
         const { rectangles, overlaps } = captureRectangles(paintContext, view, geometry, origin);
+        let captured = false;
         for (const rect of rectangles) {
             if (rect.width <= 0 || rect.height <= 0)
                 continue;
@@ -400,7 +413,10 @@ export const BackdropCaptureEffect = GObject.registerClass({
                 rect.width,
                 rect.height
             );
+            captured = true;
         }
+        if (captured)
+            this.captureGeneration++;
 
         node.add_child(new Clutter.ActorNode(actor, -1));
         const covered = coversCapture(rectangles, geometry);
@@ -453,7 +469,7 @@ export const BackdropCaptureEffect = GObject.registerClass({
     /// The clones that showed the surface are gone, like the window previews of a closed overview.
     releaseClones() {
         if (this.target?.inClone)
-            this.target = null;
+            this._setTarget(null);
         this.cloneTargets.clear();
     }
 
@@ -461,10 +477,14 @@ export const BackdropCaptureEffect = GObject.registerClass({
         this.cloneRelease.cancel();
         for (const view of [...this.viewDestroyIds.keys()])
             this.releaseView(view);
+        const hadTargets = this.targets.size > 0 || this.cloneTargets.size > 0
+            || this.target !== null;
         this.targets.clear();
         this.cloneTargets.clear();
         this.target = null;
         this.actorGeometry = null;
+        if (hadTargets)
+            this.captureGeneration++;
     }
 
     release() {
